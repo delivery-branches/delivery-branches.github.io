@@ -79,22 +79,31 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 .sugg button:first-child{border-top:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:#eef6f2;border:1px solid #cfe5da;border-radius:999px;padding:5px 10px;font-size:.85rem}
+.chip.done{background:#f2f3f5;border-color:var(--line);color:var(--muted);text-decoration:line-through}
 .chip .x{border:0;background:transparent;color:var(--muted);font-size:1rem;line-height:1;cursor:pointer;padding:0 2px}
 .planrow{display:flex;gap:8px}
 .planrow input{flex:1}
 .planrow .btn{flex:0 0 auto}
 .geook{color:var(--accent);font-size:.82rem;font-weight:700;margin:6px 2px 0}
-.plansum{color:var(--muted);font-size:.88rem;font-weight:700;margin:16px 2px 6px}
+.plansum{color:var(--ink);font-size:.9rem;font-weight:700;margin:16px 2px 6px}
 ol.stops{list-style:none;margin:8px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 ol.stops li+li{border-top:1px solid var(--line)}
-.stop{display:flex;align-items:center;gap:10px;padding:12px 13px}
+.stop{padding:11px 13px}
+.stop.late{background:#fff6f4;box-shadow:inset -3px 0 0 var(--danger)}
+.stop .top{display:flex;align-items:flex-start;gap:10px}
 .stop .num{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:.8rem;font-weight:700;display:flex;align-items:center;justify-content:center}
+.stop.late .num{background:var(--danger)}
 .stop .body{flex:1;min-width:0;display:flex;flex-direction:column}
 .stop .sn{font-weight:600;font-size:.98rem;word-break:break-word}
 .stop .sd{font-size:.8rem;color:var(--muted);margin-top:2px}
-.stop.late{background:#fff6f4;box-shadow:inset -3px 0 0 var(--danger)}
-.stop.late .num{background:var(--danger)}
 .stop .lf{flex:0 0 auto;background:#fdecea;color:var(--danger);border:1px solid #f2c8c3;border-radius:999px;padding:1px 8px;font-size:.72rem;font-weight:700}
+.stop .acts{display:flex;gap:6px;margin-top:8px;padding-right:34px}
+.mini{font-family:inherit;font-size:.8rem;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:7px 11px;cursor:pointer}
+.mini.go{background:var(--accent);border-color:var(--accent);color:#fff}
+.donesec{margin:16px 0 0}
+.donesec h3{font-size:.85rem;color:var(--muted);margin:0 2px 6px}
+.donesec ol.stops li .sn{text-decoration:line-through;color:var(--muted);font-weight:600}
+.donesec ol.stops li .sd{text-decoration:none}
 .planmiss{color:var(--muted);font-size:.85rem;margin:10px 2px 0}
 </style>
 </head>
@@ -137,6 +146,7 @@ ol.stops li+li{border-top:1px solid var(--line)}
     <p class="geook" id="geoOk" hidden>من موقعك الحالي</p>
     <div class="addrow" style="margin-top:12px">
       <button class="btn primary" id="planGo" type="button">رتّب الخطة</button>
+      <button class="btn" id="planNew" type="button">يوم جديد</button>
     </div>
     <div id="planOut"></div>
   </div>
@@ -541,7 +551,6 @@ render();
     }
     return { stops: out, missing: missing, nocoords: nocoords, feasible: win.e.lateCount === 0 };
   }
-
   function branchCount(n){
     if (n === 1) return 'فرع واحد';
     if (n === 2) return 'فرعين';
@@ -549,19 +558,56 @@ render();
     return n + ' فرع';
   }
 
-  var picked = [];
+  var STORE_PLAN = 'ft_plan_v1';
+  var state = { items: [], done: [], start: null };
   var planInput = document.getElementById('planNames');
   var startInput = document.getElementById('planStart');
+
+  function saveState(){
+    try { localStorage.setItem(STORE_PLAN, JSON.stringify(state)); } catch (e) {}
+  }
+  function loadState(){
+    try {
+      var raw = localStorage.getItem(STORE_PLAN);
+      if (!raw) return;
+      var d = JSON.parse(raw);
+      if (d && d.items) state = { items: d.items || [], done: d.done || [], start: d.start || null };
+      if (state.start && state.start.name) startInput.value = state.start.name;
+      if (state.start && state.start.type === 'geo') document.getElementById('geoOk').hidden = false;
+    } catch (e) {}
+  }
+
+  function isDone(n){ return state.done.indexOf(n) > -1; }
+
+  function currentStart(){
+    if (state.done.length){
+      var last = null;
+      for (var i = 0; i < state.items.length; i++) if (state.items[i].n === state.done[state.done.length - 1]) last = state.items[i];
+      if (last) return { la: parseFloat(last.la), lo: parseFloat(last.lo), geo: false, name: last.n };
+    }
+    if (state.start && state.start.type === 'geo') return { la: state.start.la, lo: state.start.lo, geo: true };
+    if (state.start && state.start.name){
+      var b = findBranch(state.start.name);
+      if (b && b.la && b.lo) return { la: parseFloat(b.la), lo: parseFloat(b.lo), geo: false };
+    }
+    return { la: 30.0444, lo: 31.2357, geo: false };
+  }
 
   function renderChips(){
     var box = document.getElementById('planChips');
     box.textContent = '';
-    for (var i = 0; i < picked.length; i++){
+    for (var i = 0; i < state.items.length; i++){
       (function(idx){
-        var chip = document.createElement('span'); chip.className = 'chip';
-        var t = document.createElement('span'); t.textContent = picked[idx].n;
+        var it = state.items[idx];
+        var chip = document.createElement('span');
+        chip.className = 'chip' + (isDone(it.n) ? ' done' : '');
+        var t = document.createElement('span'); t.textContent = it.n;
         var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×';
-        x.addEventListener('click', function(){ picked.splice(idx, 1); renderChips(); });
+        x.addEventListener('click', function(){
+          state.items.splice(idx, 1);
+          state.done = state.done.filter(function(d){ return d !== it.n; });
+          saveState(); renderChips(); renderPlan();
+        });
         chip.appendChild(t); chip.appendChild(x); box.appendChild(chip);
       })(i);
     }
@@ -597,21 +643,21 @@ render();
   }
 
   function addStop(b){
-    for (var i = 0; i < picked.length; i++) if (picked[i].n === b.n) return;
-    picked.push(b); renderChips();
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].n === b.n) return;
+    state.items.push({ n: b.n, la: b.la, lo: b.lo });
+    saveState(); renderChips(); renderPlan();
   }
 
   attachSuggester(planInput, document.getElementById('planSugg'), function(b){
     addStop(b); planInput.value = ''; document.getElementById('planSugg').hidden = true;
   });
   attachSuggester(startInput, document.getElementById('startSugg'), function(b){
-    startInput.value = b.n; document.getElementById('startSugg').hidden = true;
+    startInput.value = b.n;
+    state.start = { type: 'name', name: b.n };
+    saveState(); document.getElementById('startSugg').hidden = true; renderPlan();
   });
   planInput.addEventListener('keydown', function(e){
-    if (e.key === 'Enter'){
-      var first = document.querySelector('#planSugg button');
-      if (first) first.click();
-    }
+    if (e.key === 'Enter'){ var first = document.querySelector('#planSugg button'); if (first) first.click(); }
   });
 
   var geo = null;
@@ -620,58 +666,121 @@ render();
     if (!navigator.geolocation){ alert('المتصفح مش بيدعم تحديد الموقع.'); return; }
     navigator.geolocation.getCurrentPosition(function(p){
       geo = { la: p.coords.latitude, lo: p.coords.longitude };
-      geoOk.hidden = false;
+      state.start = { type: 'geo', la: geo.la, lo: geo.lo, name: '' };
+      geoOk.hidden = false; startInput.value = '';
+      saveState(); renderPlan();
     }, function(){ alert('مش قادر أحدد موقعك. اكتب اسم المخزن.'); }, { enableHighAccuracy: true, timeout: 15000 });
   });
 
   document.getElementById('planGo').addEventListener('click', function(){
-    var names = picked.map(function(p){ return p.n; });
-    var typed = planInput.value.trim();
-    if (typed) names.push(typed);
-    var startTxt = document.getElementById('planStart').value.trim();
-    var now = new Date();
-    var startMin = now.getHours() * 60 + now.getMinutes();
-    startMin = Math.ceil(startMin / 5) * 5;
-    var start = null;
-    if (geo) start = geo;
-    else if (startTxt){
-      var sb = findBranch(startTxt);
-      if (sb && sb.la && sb.lo) start = { la: parseFloat(sb.la), lo: parseFloat(sb.lo) };
+    if (startInput.value.trim() && !(state.start && state.start.type === 'geo')) state.start = { type: 'name', name: startInput.value.trim() };
+    if (planInput.value.trim()){
+      var b = findBranch(planInput.value.trim());
+      if (b) addStop(b);
+      planInput.value = '';
     }
-    if (!start) start = { la: 30.0444, lo: 31.2357 };
-    var r = planRoute(names, start, startMin);
+    saveState(); renderPlan();
+  });
+
+  document.getElementById('planNew').addEventListener('click', function(){
+    if (!state.items.length && !state.done.length){ return; }
+    if (!confirm('هيبدأ يوم جديد ويتشال الخطة والمخلص؟')) return;
+    state = { items: [], done: [], start: null };
+    geo = null; startInput.value = ''; geoOk.hidden = true;
+    saveState(); renderChips(); renderPlan();
+  });
+
+  function mapsUrl(it){ return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(it.la + ',' + it.lo); }
+
+  function renderPlan(){
     var outEl = document.getElementById('planOut');
     outEl.textContent = '';
-    if (!r.stops.length){
+    if (!state.items.length){
       var p0 = document.createElement('p'); p0.className = 'planmiss';
-      p0.textContent = r.missing.length ? ('مش لاقي: ' + r.missing.join('، ')) : 'اكتب أسماء الفروع.';
+      p0.textContent = 'اكتب أسماء الفروع.';
       outEl.appendChild(p0); return;
     }
-    var lateCount = 0;
-    for (var i2 = 0; i2 < r.stops.length; i2++) if (r.stops[i2].late) lateCount++;
-    var sum = document.createElement('p'); sum.className = 'plansum';
-    sum.textContent = branchCount(r.stops.length) + ' · تخلص ' + hhmm(r.stops[r.stops.length - 1].arr);
-    outEl.appendChild(sum);
-    var ol = document.createElement('ol'); ol.className = 'stops';
-    for (var k = 0; k < r.stops.length; k++){
-      var s = r.stops[k], li = document.createElement('li');
-      li.className = 'stop' + (s.late ? ' late' : '');
-      var num = document.createElement('span'); num.className = 'num'; num.textContent = String(k + 1);
-      var body = document.createElement('span'); body.className = 'body';
-      var nm = document.createElement('span'); nm.className = 'sn'; nm.textContent = s.b.n;
-      var sd = document.createElement('span'); sd.className = 'sd';
-      sd.textContent = fmtKm(s.km) + (s.first ? (geo ? ' من مكانك' : ' من المخزن') : ' من اللي قبله') + ' · توصل ' + hhmm(s.arr);
-      body.appendChild(nm); body.appendChild(sd);
-      li.appendChild(num); li.appendChild(body);
-      if (s.late){ var lf = document.createElement('span'); lf.className = 'lf'; lf.textContent = 'متأخر'; li.appendChild(lf); }
-      ol.appendChild(li);
+    var now = new Date();
+    var startMin = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 5) * 5;
+    var remaining = state.items.filter(function(it){ return !isDone(it.n); });
+    var start = currentStart();
+    var doneItems = [];
+    for (var d = 0; d < state.done.length; d++){
+      for (var k = 0; k < state.items.length; k++) if (state.items[k].n === state.done[d]) doneItems.push(state.items[k]);
     }
-    outEl.appendChild(ol);
+    var r = planRoute(remaining.map(function(it){ return it.n; }), start, startMin);
+    if (r.stops.length){
+      var sum = document.createElement('p'); sum.className = 'plansum';
+      sum.textContent = 'فاضل ' + branchCount(r.stops.length) + ' · تخلص ' + hhmm(r.stops[r.stops.length - 1].arr);
+      outEl.appendChild(sum);
+      var ol = document.createElement('ol'); ol.className = 'stops';
+      for (var i2 = 0; i2 < r.stops.length; i2++){
+        var s = r.stops[i2], li = document.createElement('li');
+        li.className = 'stop' + (s.late ? ' late' : '');
+        var top = document.createElement('div'); top.className = 'top';
+        var num = document.createElement('span'); num.className = 'num'; num.textContent = String(i2 + 1);
+        var body = document.createElement('span'); body.className = 'body';
+        var nm = document.createElement('span'); nm.className = 'sn'; nm.textContent = s.b.n;
+        var sd = document.createElement('span'); sd.className = 'sd';
+        var fromTxt;
+        if (s.first) fromTxt = state.done.length ? ' من آخر فرع خلصته' : (start.geo ? ' من مكانك' : ' من المخزن');
+        else fromTxt = ' من اللي قبله';
+        sd.textContent = fmtKm(s.km) + fromTxt + ' · توصل ' + hhmm(s.arr);
+        body.appendChild(nm); body.appendChild(sd);
+        top.appendChild(num); top.appendChild(body);
+        if (s.late){ var lf = document.createElement('span'); lf.className = 'lf'; lf.textContent = 'مش هتلحق'; top.appendChild(lf); }
+        li.appendChild(top);
+        var acts = document.createElement('div'); acts.className = 'acts';
+        var bDone = document.createElement('button'); bDone.type = 'button'; bDone.className = 'mini go'; bDone.textContent = 'خلصته';
+        bDone.addEventListener('click', function(name){ return function(){
+          if (state.done.indexOf(name) === -1) state.done.push(name);
+          saveState(); renderChips(); renderPlan();
+        }; }(s.b.n));
+        var bMap = document.createElement('button'); bMap.type = 'button'; bMap.className = 'mini'; bMap.textContent = 'اللوكيشن';
+        bMap.addEventListener('click', function(it){ return function(){ window.open(mapsUrl(it), '_blank'); }; }({ n: s.b.n, la: s.b.la, lo: s.b.lo }));
+        acts.appendChild(bDone); acts.appendChild(bMap);
+        li.appendChild(acts);
+        ol.appendChild(li);
+      }
+      outEl.appendChild(ol);
+    }
     if (r.missing.length){
       var pm = document.createElement('p'); pm.className = 'planmiss';
       pm.textContent = 'مش لاقي: ' + r.missing.join('، '); outEl.appendChild(pm);
     }
-  });
+    if (doneItems.length){
+      var sec = document.createElement('div'); sec.className = 'donesec';
+      var h = document.createElement('h3'); h.textContent = 'خلصت'; sec.appendChild(h);
+      var ol2 = document.createElement('ol'); ol2.className = 'stops';
+      for (var j = 0; j < doneItems.length; j++){
+        var it2 = doneItems[j], li2 = document.createElement('li'); li2.className = 'stop';
+        var top2 = document.createElement('div'); top2.className = 'top';
+        var num2 = document.createElement('span'); num2.className = 'num'; num2.textContent = '✓';
+        var body2 = document.createElement('span'); body2.className = 'body';
+        var nm2 = document.createElement('span'); nm2.className = 'sn'; nm2.textContent = it2.n;
+        body2.appendChild(nm2);
+        top2.appendChild(num2); top2.appendChild(body2);
+        li2.appendChild(top2);
+        var acts2 = document.createElement('div'); acts2.className = 'acts';
+        var bUndo = document.createElement('button'); bUndo.type = 'button'; bUndo.className = 'mini'; bUndo.textContent = 'رجّعه';
+        bUndo.addEventListener('click', function(name){ return function(){
+          state.done = state.done.filter(function(x){ return x !== name; });
+          saveState(); renderChips(); renderPlan();
+        }; }(it2.n));
+        var bMap2 = document.createElement('button'); bMap2.type = 'button'; bMap2.className = 'mini'; bMap2.textContent = 'اللوكيشن';
+        bMap2.addEventListener('click', function(it){ return function(){ window.open(mapsUrl(it), '_blank'); }; }(it2));
+        acts2.appendChild(bUndo); acts2.appendChild(bMap2);
+        li2.appendChild(acts2);
+        ol2.appendChild(li2);
+      }
+      sec.appendChild(ol2);
+      outEl.appendChild(sec);
+    }
+  }
+
+  loadState();
+  renderChips();
+  renderPlan();
 
   /* two tabs */
   var view = 'all';
