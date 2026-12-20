@@ -76,6 +76,22 @@ li.rp-item{background:var(--card);border:1px solid var(--line);border-radius:14p
 .rp-link{font-family:inherit;font-size:.82rem;font-weight:700;color:var(--accent);background:#fff;border:1px solid #cfe5da;border-radius:9px;padding:6px 10px;text-decoration:none;cursor:pointer}
 .rp-panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
 .rp-panel h2{font-size:1rem;margin:0 0 10px}
+.st{display:inline-block;border-radius:999px;padding:0 8px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.st.full{background:#eef6f2;color:var(--accent);border:1px solid #cfe5da}
+.st.part{background:var(--warnbg);color:var(--warn);border:1px solid #f0dcae}
+.st.none{background:#fdecea;color:var(--danger);border:1px solid #f2c8c3}
+.rp-list2{list-style:none;margin:8px 0 0;padding:0}
+.rp-list2 li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:.84rem}
+.rp-list2 li:first-child{border-top:0}
+.rp-list2 .bn{flex:1;min-width:0;word-break:break-word}
+.rp-list2 .nt{flex:0 0 100%;color:var(--muted);font-size:.78rem}
+.rep-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rep-row input[type=date]{font-family:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+.rp-day{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.rp-day h3{font-size:.95rem;margin:0 0 2px}
+.rp-day .sm{font-size:.82rem;color:var(--muted);margin:0 0 6px}
+.rp-day .ln{font-size:.85rem;margin:4px 0 0}
+
 .rp-empty{color:var(--muted);text-align:center;padding:26px 12px}
 footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 /* modal */
@@ -129,8 +145,19 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 <p class="note" id="note" hidden></p>
 <div id="repView" hidden>
   <div class="rp-top">
-    <button class="btn primary" id="addRepToggle" type="button">+ مندوب</button>
+    <span style="display:flex;gap:8px">
+      <button class="btn primary" id="addRepToggle" type="button">+ مندوب</button>
+      <button class="btn" id="repReport" type="button">تقرير اليوم</button>
+    </span>
     <button class="btn small" id="repRefresh" type="button">تحديث</button>
+  </div>
+
+  <div class="rp-panel" id="reportPanel" hidden>
+    <div class="rep-row" style="justify-content:space-between">
+      <h2 style="margin:0">تقرير اليوم</h2>
+      <input type="date" id="repDate">
+    </div>
+    <div id="reportOut"></div>
   </div>
   <p class="rp-stamp" id="repStamp">بجيب البيانات…</p>
   <p class="note" style="margin-top:6px">الـPIN بيمنع أي مندوب يفتح شغل مندوب تاني — مش حماية قوية.</p>
@@ -566,6 +593,17 @@ render();
     var dd = Math.floor(h / 24);
     return 'من ' + dd + ' يوم';
   }
+  function sameDay(iso, d){
+    if (!iso) return false;
+    var t = new Date(iso);
+    if (isNaN(t.getTime())) return false;
+    return t.getFullYear() === d.getFullYear() && t.getMonth() === d.getMonth() && t.getDate() === d.getDate();
+  }
+  function todayStr(){
+    var d = new Date();
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  }
+
   function when(iso){
     if (!iso) return null;
     var d = new Date(iso);
@@ -574,7 +612,7 @@ render();
     return (same ? '' : dayName(d) + ' ') + clock(d);
   }
 
-  var REPS = [];
+  var REPS = [], EVENTS = [];
 
   function render(){
     var ul = document.getElementById('repList');
@@ -632,6 +670,22 @@ render();
         m1.textContent = 'لسه مخلصش ولا فرع.';
       }
       li.appendChild(m1);
+
+      var todayEvs = (r.events || []).filter(function(e){ return sameDay(e.ts, new Date()); });
+      if (todayEvs.length){
+        var ul2 = document.createElement('ul'); ul2.className = 'rp-list2';
+        todayEvs.slice(0, 5).forEach(function(e){
+          var it = document.createElement('li');
+          var bn = document.createElement('span'); bn.className = 'bn'; bn.textContent = e.branch;
+          var st = document.createElement('span');
+          st.className = 'st ' + (e.status === 'none' ? 'none' : (e.status === 'partial' ? 'part' : 'full'));
+          st.textContent = e.status === 'none' ? 'ما تسلمش' : (e.status === 'partial' ? 'ناقص' : 'تسليم كامل');
+          it.appendChild(bn); it.appendChild(st);
+          if (e.note){ var nt = document.createElement('span'); nt.className = 'nt'; nt.textContent = e.note; it.appendChild(nt); }
+          ul2.appendChild(it);
+        });
+        li.appendChild(ul2);
+      }
 
       var m2 = document.createElement('div');
       m2.className = 'rp-meta';
@@ -696,19 +750,68 @@ render();
         };
       });
       var byRep = {};
-      res[1].forEach(function(d){
+      EVENTS = res[1].map(function(d){
         var f = d.fields || {};
-        var rep = val(f.rep) || '';
-        if (!rep) return;
-        var e = {rep: rep, branch: val(f.branch) || '', ts: val(f.ts) || ''};
-        if (!byRep[rep] || (e.ts && e.ts > byRep[rep].ts)) byRep[rep] = e;
+        return {
+          rep: val(f.rep) || '',
+          branch: val(f.branch) || '',
+          ts: val(f.ts) || '',
+          status: val(f.status) || 'full',
+          note: val(f.note) || ''
+        };
+      }).filter(function(e){ return !!e.rep; });
+      EVENTS.forEach(function(e){
+        if (!byRep[e.rep] || (e.ts && e.ts > byRep[e.rep].ts)) byRep[e.rep] = e;
       });
-      REPS.forEach(function(r){ r.lastEvent = byRep[r.name] || null; });
+      REPS.forEach(function(r){
+        r.lastEvent = byRep[r.name] || null;
+        r.events = EVENTS.filter(function(e){ return e.rep === r.name; });
+      });
+      renderReport();
       document.getElementById('repStamp').textContent = 'آخر تحديث ' + clock(new Date());
       render();
     }).catch(function(){
       document.getElementById('repStamp').textContent = 'مش عارف أجيب البيانات دلوقتي. جرب «تحديث».';
     });
+  }
+
+  function renderReport(){
+    var out = document.getElementById('reportOut');
+    if (!out) return;
+    var di = document.getElementById('repDate');
+    var day = di && di.value ? new Date(di.value + 'T00:00:00') : new Date();
+    out.textContent = '';
+    var active = REPS.filter(function(r){ return r.active !== false; });
+    var any = false;
+    active.forEach(function(r){
+      var evs = (r.events || []).filter(function(e){ return sameDay(e.ts, day); });
+      if (!evs.length) return;
+      any = true;
+      var full = evs.filter(function(e){ return e.status === 'full'; });
+      var part = evs.filter(function(e){ return e.status === 'partial'; });
+      var none = evs.filter(function(e){ return e.status === 'none'; });
+      var box = document.createElement('div'); box.className = 'rp-day';
+      var h = document.createElement('h3'); h.textContent = r.name;
+      var sm = document.createElement('p'); sm.className = 'sm';
+      sm.textContent = evs.length + ' فرع اتقفل · تسليم كامل ' + full.length + ' · ناقص ' + part.length + ' · ما تسلمش ' + none.length;
+      box.appendChild(h); box.appendChild(sm);
+      part.forEach(function(e){
+        var p2 = document.createElement('p'); p2.className = 'ln';
+        p2.textContent = 'ناقص: ' + e.branch + ' — ' + (e.note || 'من غير تفاصيل');
+        box.appendChild(p2);
+      });
+      none.forEach(function(e){
+        var p3 = document.createElement('p'); p3.className = 'ln';
+        p3.textContent = 'ما تسلمش: ' + e.branch + ' — ' + (e.note || 'من غير سبب');
+        box.appendChild(p3);
+      });
+      out.appendChild(box);
+    });
+    if (!any){
+      var p = document.createElement('p'); p.className = 'sm';
+      p.textContent = 'مفيش حاجة متسجلة في اليوم ده.';
+      out.appendChild(p);
+    }
   }
 
   function changePin(r){
@@ -764,6 +867,16 @@ render();
     });
   });
   document.getElementById('repRefresh').addEventListener('click', load);
+  document.getElementById('repReport').addEventListener('click', function(){
+    var p = document.getElementById('reportPanel');
+    p.hidden = !p.hidden;
+    if (!p.hidden){
+      var di = document.getElementById('repDate');
+      if (!di.value) di.value = todayStr();
+      renderReport();
+    }
+  });
+  document.getElementById('repDate').addEventListener('change', renderReport);
 
   var dl = document.getElementById('knownNames');
   NAMES.forEach(function(n){

@@ -129,7 +129,16 @@ ol.stops li+li{border-top:1px solid var(--line)}
 .stop .sn{font-weight:600;font-size:.98rem;word-break:break-word}
 .stop .sd{font-size:.8rem;color:var(--muted);margin-top:2px}
 .stop .lf{flex:0 0 auto;background:#fdecea;color:var(--danger);border:1px solid #f2c8c3;border-radius:999px;padding:1px 8px;font-size:.72rem;font-weight:700}
-.stop .acts{display:flex;gap:6px;margin-top:8px;padding-right:34px}
+.stop .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-right:34px}
+.dlv{margin-top:8px;padding:10px;background:#f7f9f8;border:1px solid #dfe7e2;border-radius:10px}
+.dlv .q{font-size:.86rem;font-weight:700;margin:0 0 8px}
+.dlv .r2{display:flex;gap:6px}
+.dlv button{flex:1;font-family:inherit;font-size:.84rem;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:9px 8px;cursor:pointer}
+.dlv button.go{background:var(--accent);border-color:var(--accent);color:#fff}
+.dlv button.no{color:var(--danger);border-color:#f2c8c3}
+.dlv textarea{width:100%;min-height:58px;font-family:inherit;font-size:.9rem;padding:9px 11px;border:1px solid var(--line);border-radius:9px;margin-top:8px;resize:vertical;background:#fff;color:var(--ink)}
+.dlv .save{width:100%;margin-top:8px;background:var(--accent);border-color:var(--accent);color:#fff}
+.dlv .save.no{background:#fff;border-color:#f2c8c3;color:var(--danger)}
 .mini{font-family:inherit;font-size:.8rem;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:7px 11px;cursor:pointer}
 .mini.go{background:var(--accent);border-color:var(--accent);color:#fff}
 .donesec{margin:16px 0 0}
@@ -765,6 +774,12 @@ render();
 
   function mapsUrl(it){ return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(it.la + ',' + it.lo); }
 
+  function closeBranch(name, status, note){
+    if (window.__deliveryDone){ window.__deliveryDone(name, status, note); return; }
+    if (state.done.indexOf(name) === -1) state.done.push(name);
+    saveState(); renderChips(); renderPlan();
+  }
+
   function renderPlan(){
     var outEl = document.getElementById('planOut');
     outEl.textContent = '';
@@ -804,15 +819,47 @@ render();
         if (s.late){ var lf = document.createElement('span'); lf.className = 'lf'; lf.textContent = 'مش هتلحق'; top.appendChild(lf); }
         li.appendChild(top);
         var acts = document.createElement('div'); acts.className = 'acts';
-        var bDone = document.createElement('button'); bDone.type = 'button'; bDone.className = 'mini go'; bDone.textContent = 'خلصته';
-        bDone.addEventListener('click', function(name){ return function(){
-          if (state.done.indexOf(name) === -1) state.done.push(name);
-          saveState(); renderChips(); renderPlan();
+        var panel = document.createElement('div'); panel.className = 'dlv'; panel.hidden = true;
+        var bYes = document.createElement('button'); bYes.type = 'button'; bYes.className = 'mini go'; bYes.textContent = 'تم التسليم';
+        bYes.addEventListener('click', function(name){ return function(){
+          panel.hidden = false; panel.textContent = '';
+          var q = document.createElement('div'); q.className = 'q'; q.textContent = 'سلّمت كله؟';
+          var r2 = document.createElement('div'); r2.className = 'r2';
+          var all = document.createElement('button'); all.type = 'button'; all.className = 'go'; all.textContent = 'كله';
+          var part = document.createElement('button'); part.type = 'button'; part.textContent = 'فيه أصناف ما تسلمتش';
+          var box = document.createElement('div'); box.hidden = true;
+          var ta = document.createElement('textarea'); ta.placeholder = 'اكتب الأصناف اللي ما تسلمتش';
+          var sv = document.createElement('button'); sv.type = 'button'; sv.className = 'save'; sv.textContent = 'حفظ';
+          all.addEventListener('click', function(){ closeBranch(name, 'full', ''); });
+          part.addEventListener('click', function(){ r2.hidden = true; box.hidden = false; ta.focus(); });
+          sv.addEventListener('click', function(){
+            var t = (ta.value || '').trim();
+            if (!t){ ta.focus(); return; }
+            closeBranch(name, 'partial', t);
+          });
+          r2.appendChild(all); r2.appendChild(part);
+          box.appendChild(ta); box.appendChild(sv);
+          panel.appendChild(q); panel.appendChild(r2); panel.appendChild(box);
+        }; }(s.b.n));
+        var bNo = document.createElement('button'); bNo.type = 'button'; bNo.className = 'mini'; bNo.textContent = 'لم يتم التسليم';
+        bNo.addEventListener('click', function(name){ return function(){
+          panel.hidden = false; panel.textContent = '';
+          var q = document.createElement('div'); q.className = 'q'; q.textContent = 'ليه ما تسلمتش؟';
+          var ta = document.createElement('textarea'); ta.placeholder = 'السبب';
+          var sv = document.createElement('button'); sv.type = 'button'; sv.className = 'save no'; sv.textContent = 'حفظ';
+          sv.addEventListener('click', function(){
+            var t = (ta.value || '').trim();
+            if (!t){ ta.focus(); return; }
+            closeBranch(name, 'none', t);
+          });
+          panel.appendChild(q); panel.appendChild(ta); panel.appendChild(sv);
+          ta.focus();
         }; }(s.b.n));
         var bMap = document.createElement('button'); bMap.type = 'button'; bMap.className = 'mini'; bMap.textContent = 'اللوكيشن';
         bMap.addEventListener('click', function(it){ return function(){ window.open(mapsUrl(it), '_blank'); }; }({ n: s.b.n, la: s.b.la, lo: s.b.lo }));
-        acts.appendChild(bDone); acts.appendChild(bMap);
+        acts.appendChild(bYes); acts.appendChild(bNo); acts.appendChild(bMap);
         li.appendChild(acts);
+        li.appendChild(panel);
         ol.appendChild(li);
       }
       outEl.appendChild(ol);
@@ -998,7 +1045,7 @@ render();
   window.addEventListener('online', function(){ flush(); });
 
   /* ---- plan -> store ---- */
-  var lastDone = null, applying = false;
+  var lastDone = null, applying = false, suppress = {};
   window.__planChanged = function(st){
     if (applying){ lastDone = (st.done || []).slice(); return; }
     if (!REP) return;
@@ -1007,15 +1054,30 @@ render();
     enqueue({t:'w', path: repPath(REP), mask:['plan','done','order','updatedAt'], fields:{plan: A(items), done: A(done), order: A((st.manual || [])), updatedAt: TS()}});
     if (lastDone){
       for (var i = 0; i < done.length; i++){
-        if (lastDone.indexOf(done[i]) === -1) pushEvent(done[i]);
+        if (lastDone.indexOf(done[i]) === -1){
+          if (suppress[done[i]]) delete suppress[done[i]];
+          else pushEvent(done[i]);
+        }
       }
     }
     lastDone = done;
   };
 
-  function pushEvent(branch){
+  window.__deliveryDone = function(name, status, note){
+    var st = window.__plan.get();
+    if (!st) return;
+    if (st.done.indexOf(name) === -1) st.done.push(name);
+    suppress[name] = true;
+    window.__plan.set({ items: st.items, done: st.done, start: st.start, manual: st.manual });
+    recordDelivery(name, status, note);
+  };
+
+  function pushEvent(branch){ recordDelivery(branch, 'full', ''); }
+
+  function recordDelivery(branch, status, note){
     var send = function(la, lo){
-      var f = {rep: S(REP), branch: S(branch), ts: TS()};
+      var f = {rep: S(REP), branch: S(branch), ts: TS(), status: S(status || 'full')};
+      if (note) f.note = S(note);
       if (la !== null && la !== undefined){ f.lat = N(la); f.lo = N(lo); }
       enqueue({t:'c', coll:'events', fields: f});
       if (la !== null && la !== undefined){
