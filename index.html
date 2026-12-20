@@ -622,7 +622,7 @@ render();
     return (same ? '' : dayName(d) + ' ') + clock(d);
   }
 
-  var REPS = [], EVENTS = [];
+  var REPS = [], EVENTS = [], ATT = [];
 
   function render(){
     var ul = document.getElementById('repList');
@@ -698,6 +698,21 @@ render();
         li.appendChild(ul2);
       }
 
+      var todayA = (r.att || []).filter(function(a){ return a.date === todayStr(); })[0];
+      var at = document.createElement('div');
+      at.className = 'rp-meta';
+      if (todayA && (todayA.inTs || todayA.outTs)){
+        var bits = [];
+        if (todayA.inTs) bits.push('حضر ' + tOf(todayA.inTs));
+        if (todayA.outTs) bits.push('خرج ' + tOf(todayA.outTs));
+        at.textContent = bits.join(' · ');
+        var hh = todayA.inTs && todayA.outTs ? hoursBetween(todayA.inTs, todayA.outTs) : null;
+        if (hh !== null) at.textContent += ' · ' + hhmmH(hh);
+      } else {
+        at.textContent = 'لسه ما سجلش حضور النهاردة.';
+      }
+      li.appendChild(at);
+
       var m2 = document.createElement('div');
       m2.className = 'rp-meta';
       var acts = document.createElement('div');
@@ -746,7 +761,8 @@ render();
     document.getElementById('repStamp').textContent = 'بجيب البيانات…';
     Promise.all([
       listDocs('reps', 'pageSize=300'),
-      listDocs('events', 'pageSize=800&orderBy=ts%20desc').catch(function(){ return []; })
+      listDocs('events', 'pageSize=800&orderBy=ts%20desc').catch(function(){ return []; }),
+      listDocs('attendance', 'pageSize=800').catch(function(){ return []; })
     ]).then(function(res){
       REPS = res[0].map(function(d){
         var f = d.fields || {};
@@ -775,9 +791,14 @@ render();
       EVENTS.forEach(function(e){
         if (!byRep[e.rep] || (e.ts && e.ts > byRep[e.rep].ts)) byRep[e.rep] = e;
       });
+      ATT = res[2].map(function(d){
+        var f = d.fields || {};
+        return {rep: val(f.rep) || '', date: val(f.date) || '', inTs: val(f.inTs) || '', outTs: val(f.outTs) || ''};
+      }).filter(function(a){ return !!a.rep && !!a.date; });
       REPS.forEach(function(r){
         r.lastEvent = byRep[r.name] || null;
         r.events = EVENTS.filter(function(e){ return e.rep === r.name; });
+        r.att = ATT.filter(function(a){ return a.rep === r.name; });
       });
       renderReport();
       document.getElementById('repStamp').textContent = 'آخر تحديث ' + clock(new Date());
@@ -785,6 +806,28 @@ render();
     }).catch(function(){
       document.getElementById('repStamp').textContent = 'مش عارف أجيب البيانات دلوقتي. جرب «تحديث».';
     });
+  }
+
+  function tOf(iso){
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return two(d.getHours()) + ':' + two(d.getMinutes());
+  }
+  function hoursBetween(a, b){
+    var t1 = new Date(a).getTime(), t2 = new Date(b).getTime();
+    if (isNaN(t1) || isNaN(t2) || t2 <= t1) return null;
+    return (t2 - t1) / 3600000;
+  }
+  function hhmmH(h){
+    if (h === null || h === undefined) return '';
+    var tot = Math.round(h * 60);
+    return Math.floor(tot / 60) + ' س ' + (tot % 60) + ' د';
+  }
+  function dateStrOf(iso){
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
   }
 
   function monthStr(){
