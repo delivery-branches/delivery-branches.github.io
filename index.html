@@ -29,11 +29,6 @@ label.lbl{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px}
 input[type=search],input[type=text]{width:100%;padding:13px 15px;font-size:1.03rem;font-family:inherit;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);outline:none}
 input[type=search]:focus,input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(11,107,79,.12)}
 .count{color:var(--muted);font-size:.9rem;margin:10px 2px 0}
-.tabs{display:flex;gap:8px;margin:12px 0 0}
-.tab{flex:1;font-family:inherit;font-size:.92rem;font-weight:700;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer}
-.tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
-.tab .n{font-weight:700;font-size:.85rem;opacity:.8}
-.tab.active .n{opacity:.95}
 ul.list{list-style:none;margin:12px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 ul.list li+li{border-top:1px solid var(--line)}
 .row{display:flex;align-items:center;gap:10px;padding:12px 14px}
@@ -91,10 +86,6 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 <div class="search">
   <label class="lbl" for="q">اكتب اسم الفرع</label>
   <input id="q" type="search" placeholder="مثال: الدقي" autocomplete="off" autocapitalize="off" spellcheck="false">
-</div>
-<div class="tabs" role="tablist" aria-label="عرض القائمة">
-  <button class="tab active" id="tabAll" type="button" role="tab" aria-selected="true">كل الفروع <span class="n" id="allCount"></span></button>
-  <button class="tab" id="tabDup" type="button" role="tab" aria-selected="false">مكرر محتمل <span class="n" id="dupCount"></span></button>
 </div>
 <p class="count" id="count" aria-live="polite"></p>
 
@@ -199,7 +190,6 @@ var LIMIT = 300, BATCH = 40;
 var STORE = 'ft_branches_edits_v1';
 var BRANCHES = BASE.slice();
 var shown = BATCH, editing = false, editIndex = -1, modalMode = 'edit';
-var view = 'all';
 
 (function loadEdits(){
   try {
@@ -253,12 +243,6 @@ var q = document.getElementById('q'), list = document.getElementById('list'),
     note = document.getElementById('note');
 
 function currentMatches(){
-  var out = allMatches();
-  if (view !== 'dup') return out;
-  return out.filter(function(it){ return !!DUPS[it.i]; });
-}
-
-function allMatches(){
   var nq = normalize(q.value);
   if (!nq) return BRANCHES.map(function(b, i){ return { b: b, i: i }; });
   var starts = [], contains = [];
@@ -276,7 +260,7 @@ function mapUrl(b){
 
 function render(){
   var m = currentMatches();
-  var cap = view === 'dup' ? m.length : Math.min(m.length, LIMIT);
+  var cap = Math.min(m.length, LIMIT);
   var slice = m.slice(0, Math.min(shown, cap));
   var frag = document.createDocumentFragment();
   if (!slice.length){
@@ -334,14 +318,7 @@ function render(){
   }
   list.textContent = '';
   list.appendChild(frag);
-  var searching = !!normalize(q.value);
-  if (view === 'dup'){
-    count.textContent = (searching ? (m.length + ' نتيجة') : (m.length + ' فرع')) + ' · مكرر محتمل';
-  } else {
-    count.textContent = (searching ? (m.length + ' نتيجة') : (BRANCHES.length + ' فرع')) + ' · ' + DUPCOUNT + ' مكرر محتمل';
-  }
-  document.getElementById('allCount').textContent = BRANCHES.length;
-  document.getElementById('dupCount').textContent = DUPCOUNT;
+  count.textContent = (normalize(q.value) ? (m.length + ' نتيجة') : (BRANCHES.length + ' فرع')) + ' · ' + DUPCOUNT + ' مكرر محتمل';
   more.hidden = !(shown < cap);
   if (m.length > LIMIT){ note.hidden = false; note.textContent = 'بتعرض أول ' + LIMIT + ' نتيجة، زوّد حروف البحث لتحديد الفرع.'; }
   else { note.hidden = true; note.textContent = ''; }
@@ -440,7 +417,7 @@ document.getElementById('copyEdits').addEventListener('click', function(){
   var noteEl = document.getElementById('copyNote');
   var done = function(){
     btn.textContent = 'اتنسخ ✓'; setTimeout(function(){ btn.textContent = 'نسخ'; }, 2000);
-    if (text.length > 3000){ noteEl.hidden = false; noteEl.textContent = 'النص أطول من رسالة واحدة في الشات — استخدم «تنزيل ملف» وابعته كملف.'; }
+    if (text.length > 3000){ noteEl.hidden = false; noteEl.textContent = 'النص أطول من رسالة واحدة في الشات — استخدم «تنزيل ملف» وابعه كملف.'; }
   };
   if (navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(text).then(done, function(){ window.prompt('انسخ النص ده وابعته:', text); });
@@ -466,19 +443,6 @@ document.getElementById('revert').addEventListener('click', function(){
 });
 
 q.addEventListener('input', function(){ shown = BATCH; render(); });
-
-function setView(v){
-  if (view === v) return;
-  view = v; shown = BATCH;
-  var a = document.getElementById('tabAll'), d = document.getElementById('tabDup');
-  a.className = 'tab' + (v === 'all' ? ' active' : '');
-  d.className = 'tab' + (v === 'dup' ? ' active' : '');
-  a.setAttribute('aria-selected', v === 'all' ? 'true' : 'false');
-  d.setAttribute('aria-selected', v === 'dup' ? 'true' : 'false');
-  render();
-}
-document.getElementById('tabAll').addEventListener('click', function(){ setView('all'); });
-document.getElementById('tabDup').addEventListener('click', function(){ setView('dup'); });
 more.addEventListener('click', function(){ shown = Math.min(shown + BATCH, LIMIT); render(); });
 
 updateBanner();
