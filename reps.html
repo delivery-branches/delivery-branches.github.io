@@ -89,8 +89,9 @@ ol.stops{list-style:none;margin:8px 0 0;padding:0;background:var(--card);border:
 ol.stops li+li{border-top:1px solid var(--line)}
 .stop{display:flex;align-items:center;gap:10px;padding:12px 13px}
 .stop .num{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:.8rem;font-weight:700;display:flex;align-items:center;justify-content:center}
-.stop .sn{flex:1;min-width:0;font-weight:600;font-size:.98rem;word-break:break-word}
-.stop .sa{flex:0 0 auto;font-size:.9rem;font-weight:700;color:var(--ink)}
+.stop .body{flex:1;min-width:0;display:flex;flex-direction:column}
+.stop .sn{font-weight:600;font-size:.98rem;word-break:break-word}
+.stop .sd{font-size:.8rem;color:var(--muted);margin-top:2px}
 .stop.late{background:#fff6f4;box-shadow:inset -3px 0 0 var(--danger)}
 .stop.late .num{background:var(--danger)}
 .stop .lf{flex:0 0 auto;background:#fdecea;color:var(--danger);border:1px solid #f2c8c3;border-radius:999px;padding:1px 8px;font-size:.72rem;font-weight:700}
@@ -420,10 +421,17 @@ render();
     if (roadKm <= 30) return 38;
     return 45;
   }
-  function legMinutes(a, b){
+  function legKm(a, b){
     var m = meters(parseFloat(a.la), parseFloat(a.lo), parseFloat(b.la), parseFloat(b.lo));
-    var roadKm = (m / 1000) * ROAD;
+    return (m / 1000) * ROAD;
+  }
+  function legMinutes(a, b){
+    var roadKm = legKm(a, b);
     return roadKm / speedKmh(roadKm) * 60;
+  }
+  function fmtKm(km){
+    var r = Math.round(km * 10) / 10;
+    return (r % 1 === 0 ? String(r) : r.toFixed(1)) + ' كم';
   }
 
   function planRoute(names, start, startMin){
@@ -528,7 +536,7 @@ render();
       var si = win.order[k4], st2 = stops[si], tm2 = D[cur3][si + 1];
       var arr = t + tm2;
       var lateMin = (st2.ch && st2.ch.c !== null) ? (arr + SERVICE - st2.ch.c) : -1;
-      out.push({ b: st2.b, travel: tm2, arr: arr, late: lateMin > 0 });
+      out.push({ b: st2.b, travel: tm2, arr: arr, late: lateMin > 0, km: legKm(pts[cur3], st2), first: (k4 === 0) });
       t = arr + SERVICE; cur3 = si + 1;
     }
     return { stops: out, missing: missing, nocoords: nocoords, feasible: win.e.lateCount === 0 };
@@ -649,11 +657,13 @@ render();
       var s = r.stops[k], li = document.createElement('li');
       li.className = 'stop' + (s.late ? ' late' : '');
       var num = document.createElement('span'); num.className = 'num'; num.textContent = String(k + 1);
+      var body = document.createElement('span'); body.className = 'body';
       var nm = document.createElement('span'); nm.className = 'sn'; nm.textContent = s.b.n;
-      var sa = document.createElement('span'); sa.className = 'sa'; sa.textContent = hhmm(s.arr);
-      li.appendChild(num); li.appendChild(nm);
+      var sd = document.createElement('span'); sd.className = 'sd';
+      sd.textContent = fmtKm(s.km) + (s.first ? (geo ? ' من مكانك' : ' من المخزن') : ' من اللي قبله') + ' · توصل ' + hhmm(s.arr);
+      body.appendChild(nm); body.appendChild(sd);
+      li.appendChild(num); li.appendChild(body);
       if (s.late){ var lf = document.createElement('span'); lf.className = 'lf'; lf.textContent = 'متأخر'; li.appendChild(lf); }
-      li.appendChild(sa);
       ol.appendChild(li);
     }
     outEl.appendChild(ol);
