@@ -774,8 +774,8 @@ render();
 
   function mapsUrl(it){ return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(it.la + ',' + it.lo); }
 
-  function closeBranch(name, status, note){
-    if (window.__deliveryDone){ window.__deliveryDone(name, status, note); return; }
+  function closeBranch(name, status, note, ret){
+    if (window.__deliveryDone){ window.__deliveryDone(name, status, note, ret); return; }
     if (state.done.indexOf(name) === -1) state.done.push(name);
     saveState(); renderChips(); renderPlan();
   }
@@ -821,42 +821,72 @@ render();
         var acts = document.createElement('div'); acts.className = 'acts';
         var panel = document.createElement('div'); panel.className = 'dlv'; panel.hidden = true;
         var bYes = document.createElement('button'); bYes.type = 'button'; bYes.className = 'mini go'; bYes.textContent = 'تم التسليم';
-        bYes.addEventListener('click', function(name){ return function(){
-          panel.hidden = false; panel.textContent = '';
-          var q = document.createElement('div'); q.className = 'q'; q.textContent = 'سلّمت كله؟';
-          var r2 = document.createElement('div'); r2.className = 'r2';
-          var all = document.createElement('button'); all.type = 'button'; all.className = 'go'; all.textContent = 'كله';
-          var part = document.createElement('button'); part.type = 'button'; part.textContent = 'فيه أصناف ما تسلمتش';
-          var box = document.createElement('div'); box.hidden = true;
-          var ta = document.createElement('textarea'); ta.placeholder = 'اكتب الأصناف اللي ما تسلمتش';
-          var sv = document.createElement('button'); sv.type = 'button'; sv.className = 'save'; sv.textContent = 'حفظ';
-          all.addEventListener('click', function(){ closeBranch(name, 'full', ''); });
-          part.addEventListener('click', function(){ r2.hidden = true; box.hidden = false; ta.focus(); });
-          sv.addEventListener('click', function(){
-            var t = (ta.value || '').trim();
-            if (!t){ ta.focus(); return; }
-            closeBranch(name, 'partial', t);
-          });
-          r2.appendChild(all); r2.appendChild(part);
-          box.appendChild(ta); box.appendChild(sv);
-          panel.appendChild(q); panel.appendChild(r2); panel.appendChild(box);
-        }; }(s.b.n));
         var bNo = document.createElement('button'); bNo.type = 'button'; bNo.className = 'mini'; bNo.textContent = 'لم يتم التسليم';
-        bNo.addEventListener('click', function(name){ return function(){
-          panel.hidden = false; panel.textContent = '';
-          var q = document.createElement('div'); q.className = 'q'; q.textContent = 'ليه ما تسلمتش؟';
-          var ta = document.createElement('textarea'); ta.placeholder = 'السبب';
-          var sv = document.createElement('button'); sv.type = 'button'; sv.className = 'save no'; sv.textContent = 'حفظ';
-          sv.addEventListener('click', function(){
-            var t = (ta.value || '').trim();
-            if (!t){ ta.focus(); return; }
-            closeBranch(name, 'none', t);
-          });
-          panel.appendChild(q); panel.appendChild(ta); panel.appendChild(sv);
-          ta.focus();
-        }; }(s.b.n));
         var bMap = document.createElement('button'); bMap.type = 'button'; bMap.className = 'mini'; bMap.textContent = 'اللوكيشن';
         bMap.addEventListener('click', function(it){ return function(){ window.open(mapsUrl(it), '_blank'); }; }({ n: s.b.n, la: s.b.la, lo: s.b.lo }));
+        (function(panel, bname){
+          var st = { status: null, ret: false };
+          var q1 = document.createElement('div'); q1.className = 'q'; q1.textContent = 'سلّمت كله؟';
+          var r2 = document.createElement('div'); r2.className = 'r2';
+          var bAll = document.createElement('button'); bAll.type = 'button'; bAll.className = 'go'; bAll.textContent = 'كله';
+          var bPart = document.createElement('button'); bPart.type = 'button'; bPart.textContent = 'فيه أصناف ما تسلمتش';
+          var missBox = document.createElement('div'); missBox.hidden = true;
+          var missTa = document.createElement('textarea'); missTa.placeholder = 'اكتب الأصناف اللي ما تسلمتش';
+          missBox.appendChild(missTa);
+          var q2 = document.createElement('div'); q2.className = 'q'; q2.style.marginTop = '12px'; q2.textContent = 'في مرتجع؟';
+          var r3 = document.createElement('div'); r3.className = 'r2';
+          var bRetYes = document.createElement('button'); bRetYes.type = 'button'; bRetYes.textContent = 'فيه';
+          var bRetNo = document.createElement('button'); bRetNo.type = 'button'; bRetNo.textContent = 'مفيش';
+          var retBox = document.createElement('div'); retBox.hidden = true;
+          var retTa = document.createElement('textarea'); retTa.placeholder = 'اكتب المرتجع';
+          retBox.appendChild(retTa);
+          var save = document.createElement('button'); save.type = 'button'; save.className = 'save'; save.textContent = 'حفظ';
+
+          function paint(){
+            bAll.className = st.status === 'full' ? 'go' : '';
+            bPart.className = st.status === 'partial' ? 'go' : '';
+            bRetYes.className = st.ret === true ? 'go' : '';
+            bRetNo.className = st.ret === false ? 'go' : '';
+            missBox.hidden = st.status !== 'partial';
+            retBox.hidden = st.ret !== true;
+          }
+          function commit(){
+            var note = st.status === 'partial' ? (missTa.value || '').trim() : '';
+            if (st.status === 'partial' && !note){ missTa.focus(); return; }
+            var ret = st.ret === true ? (retTa.value || '').trim() : '';
+            if (st.ret === true && !ret){ retTa.focus(); return; }
+            closeBranch(bname, st.status, note, ret);
+          }
+          bAll.addEventListener('click', function(){ st.status = 'full'; paint(); });
+          bPart.addEventListener('click', function(){ st.status = 'partial'; paint(); missTa.focus(); });
+          bRetYes.addEventListener('click', function(){ st.ret = true; paint(); retTa.focus(); });
+          bRetNo.addEventListener('click', function(){ st.ret = false; paint(); if (st.status === 'full') commit(); });
+          save.addEventListener('click', function(){ if (!st.status) { bAll.focus(); return; } commit(); });
+
+          r2.appendChild(bAll); r2.appendChild(bPart);
+          r3.appendChild(bRetYes); r3.appendChild(bRetNo);
+          panel.appendChild(q1); panel.appendChild(r2); panel.appendChild(missBox);
+          panel.appendChild(q2); panel.appendChild(r3); panel.appendChild(retBox); panel.appendChild(save);
+
+          bYes.addEventListener('click', function(){
+            panel.hidden = false;
+            st.status = null; st.ret = false; missTa.value = ''; retTa.value = '';
+            paint();
+          });
+          bNo.addEventListener('click', function(){
+            panel.hidden = false; panel.textContent = '';
+            var q = document.createElement('div'); q.className = 'q'; q.textContent = 'ليه ما تسلمتش؟';
+            var ta = document.createElement('textarea'); ta.placeholder = 'السبب';
+            var sv = document.createElement('button'); sv.type = 'button'; sv.className = 'save no'; sv.textContent = 'حفظ';
+            sv.addEventListener('click', function(){
+              var t = (ta.value || '').trim();
+              if (!t){ ta.focus(); return; }
+              closeBranch(bname, 'none', t, '');
+            });
+            panel.appendChild(q); panel.appendChild(ta); panel.appendChild(sv);
+            ta.focus();
+          });
+        })(panel, s.b.n);
         acts.appendChild(bYes); acts.appendChild(bNo); acts.appendChild(bMap);
         li.appendChild(acts);
         li.appendChild(panel);
@@ -1063,21 +1093,22 @@ render();
     lastDone = done;
   };
 
-  window.__deliveryDone = function(name, status, note){
+  window.__deliveryDone = function(name, status, note, ret){
     var st = window.__plan.get();
     if (!st) return;
     if (st.done.indexOf(name) === -1) st.done.push(name);
     suppress[name] = true;
     window.__plan.set({ items: st.items, done: st.done, start: st.start, manual: st.manual });
-    recordDelivery(name, status, note);
+    recordDelivery(name, status, note, ret);
   };
 
-  function pushEvent(branch){ recordDelivery(branch, 'full', ''); }
+  function pushEvent(branch){ recordDelivery(branch, 'full', '', ''); }
 
-  function recordDelivery(branch, status, note){
+  function recordDelivery(branch, status, note, ret){
     var send = function(la, lo){
       var f = {rep: S(REP), branch: S(branch), ts: TS(), status: S(status || 'full')};
       if (note) f.note = S(note);
+      if (ret) f.ret = S(ret);
       if (la !== null && la !== undefined){ f.lat = N(la); f.lo = N(lo); }
       enqueue({t:'c', coll:'events', fields: f});
       if (la !== null && la !== undefined){

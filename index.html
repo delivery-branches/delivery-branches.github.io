@@ -691,6 +691,7 @@ render();
           st.textContent = e.status === 'none' ? 'ما تسلمش' : (e.status === 'partial' ? 'ناقص' : 'تسليم كامل');
           it.appendChild(bn); it.appendChild(st);
           if (e.note){ var nt = document.createElement('span'); nt.className = 'nt'; nt.textContent = e.note; it.appendChild(nt); }
+          if (e.ret){ var rt = document.createElement('span'); rt.className = 'nt'; rt.textContent = 'مرتجع: ' + e.ret; it.appendChild(rt); }
           ul2.appendChild(it);
         });
         li.appendChild(ul2);
@@ -766,7 +767,8 @@ render();
           branch: val(f.branch) || '',
           ts: val(f.ts) || '',
           status: val(f.status) || 'full',
-          note: val(f.note) || ''
+          note: val(f.note) || '',
+          ret: val(f.ret) || ''
         };
       }).filter(function(e){ return !!e.rep; });
       EVENTS.forEach(function(e){
@@ -824,6 +826,11 @@ render();
         var p3 = document.createElement('p'); p3.className = 'ln';
         p3.textContent = 'ما تسلمش: ' + e.branch + ' — ' + (e.note || 'من غير سبب');
         box.appendChild(p3);
+      });
+      evs.filter(function(e){ return !!e.ret; }).forEach(function(e){
+        var p4 = document.createElement('p'); p4.className = 'ln';
+        p4.textContent = 'مرتجع: ' + e.branch + ' — ' + e.ret;
+        box.appendChild(p4);
       });
       var byDay = {};
       evs.forEach(function(e){
@@ -890,6 +897,11 @@ render();
         var p3 = document.createElement('p'); p3.className = 'ln';
         p3.textContent = 'ما تسلمش: ' + e.branch + ' — ' + (e.note || 'من غير سبب');
         box.appendChild(p3);
+      });
+      evs.filter(function(e){ return !!e.ret; }).forEach(function(e){
+        var p4 = document.createElement('p'); p4.className = 'ln';
+        p4.textContent = 'مرتجع: ' + e.branch + ' — ' + e.ret;
+        box.appendChild(p4);
       });
       out.appendChild(box);
     });
