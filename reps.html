@@ -330,8 +330,6 @@ function render(){
     var top = document.createElement('div'); top.className = 'topline';
     top.appendChild(nm); top.appendChild(ac);
     var meta = document.createElement('div'); meta.className = 'meta';
-    var who = document.createElement('span');
-    if (b.s){ who.textContent = 'رفعه: ' + b.s; meta.appendChild(who); }
     if (b.g){
       var vf = document.createElement('span');
       vf.textContent = '· إحداثيات متحققة من جوجل مابس';
@@ -345,7 +343,8 @@ function render(){
       sm.textContent = 'شبيه: ' + dp.n + (dp.d !== null && dp.d !== undefined ? ' (' + dp.d + ' م)' : '');
       meta.appendChild(bd); meta.appendChild(sm);
     }
-    main.appendChild(top); main.appendChild(meta);
+    main.appendChild(top);
+    if (meta.children.length) main.appendChild(meta);
     li.appendChild(main);
     frag.appendChild(li);
   }
