@@ -650,6 +650,13 @@ render();
       }
       li.appendChild(m2);
 
+      var chg = document.createElement('button');
+      chg.type = 'button';
+      chg.className = 'rp-link';
+      chg.textContent = 'تغيير الرقم';
+      chg.addEventListener('click', function(){ changePin(r); });
+      acts.appendChild(chg);
+
       var del = document.createElement('button');
       del.type = 'button';
       del.className = 'rp-link';
@@ -696,6 +703,17 @@ render();
     }).catch(function(){
       document.getElementById('repStamp').textContent = 'مش عارف أجيب البيانات دلوقتي. جرب «تحديث».';
     });
+  }
+
+  function changePin(r){
+    var v = prompt('رقم PIN جديد لـ«' + r.name + '» (من رقمين لـ6 أرقام)');
+    if (v === null) return;
+    v = (v || '').trim();
+    if (!/^[0-9]{2,6}$/.test(v)){ alert('الPIN من رقمين لـ6 أرقام.'); return; }
+    writeDoc(repPath(r.name), {pin: S(v), name: S(r.name)}, ['pin', 'name']).then(function(){
+      r.pin = v;
+      render();
+    }).catch(function(){ alert('مش عارف أحفظ دلوقتي. جرب تاني.'); });
   }
 
   function removeRep(r){
