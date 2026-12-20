@@ -50,6 +50,27 @@ ul.list li.dup{background:#fffdf4;box-shadow:inset -3px 0 0 #d99a00}
 .addrow .btn{flex:1;padding:13px}
 .note{color:var(--muted);font-size:.85rem;margin:12px 2px 0}
 .empty{color:var(--muted);padding:22px 16px;text-align:center}
+
+/* reps monitor (inside the private page) */
+.rp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 0}
+.rp-stamp{color:var(--muted);font-size:.84rem;margin:8px 2px 0}
+ul.rp-list{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+li.rp-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+.rp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.rp-name{font-size:1.05rem;font-weight:700;word-break:break-word}
+.rp-pin{font-size:.78rem;color:var(--muted);background:#f2f3f5;border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap;font-weight:700}
+.rp-prog{font-size:.9rem;font-weight:700;color:var(--accent);margin-top:6px}
+.rp-prog.none{color:var(--muted);font-weight:600}
+.rp-bar{height:6px;background:#eef1f3;border-radius:999px;overflow:hidden;margin-top:6px}
+.rp-bar i{display:block;height:100%;background:var(--accent)}
+.rp-meta{font-size:.85rem;color:var(--muted);margin-top:8px}
+.rp-meta b{color:var(--ink);font-weight:600}
+.rp-stale{display:inline-block;background:var(--warnbg);color:var(--warn);border:1px solid #f0dcae;border-radius:999px;padding:0 8px;font-size:.72rem;font-weight:700;margin-inline-start:6px}
+.rp-acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.rp-link{font-family:inherit;font-size:.82rem;font-weight:700;color:var(--accent);background:#fff;border:1px solid #cfe5da;border-radius:9px;padding:6px 10px;text-decoration:none;cursor:pointer}
+.rp-panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.rp-panel h2{font-size:1rem;margin:0 0 10px}
+.rp-empty{color:var(--muted);text-align:center;padding:26px 12px}
 footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(18,22,28,.45);display:flex;align-items:flex-end;justify-content:center;padding:0;z-index:20}
@@ -71,7 +92,10 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 <header>
   <div class="topbar">
     <h1>فروع التسليم</h1>
-    <button class="btn" id="editToggle" type="button">تعديل</button>
+    <span style="display:flex;gap:8px">
+      <button class="btn" id="repToggle" type="button">المناديب</button>
+      <button class="btn" id="editToggle" type="button">تعديل</button>
+    </span>
   </div>
   <p class="sub">ابحث عن اسم الفرع، ثم اضغط عليه لفتح موقعه على خرائط Google.</p>
 </header>
@@ -97,6 +121,36 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 <ul class="list" id="list"></ul>
 <button class="more" id="more" type="button" hidden>عرض ٤٠ فرعًا إضافيًا</button>
 <p class="note" id="note" hidden></p>
+<div id="repView" hidden>
+  <div class="rp-top">
+    <button class="btn primary" id="addRepToggle" type="button">+ مندوب</button>
+    <button class="btn small" id="repRefresh" type="button">تحديث</button>
+  </div>
+  <p class="rp-stamp" id="repStamp">بجيب البيانات…</p>
+
+  <div class="rp-panel" id="addRepPanel" hidden>
+    <h2>مندوب جديد</h2>
+    <div class="field">
+      <label for="nName">الاسم</label>
+      <input id="nName" type="text" list="knownNames" autocomplete="off" placeholder="اسم المندوب">
+      <datalist id="knownNames"></datalist>
+    </div>
+    <div class="field">
+      <label for="nPin">PIN (من رقمين لـ6 أرقام)</label>
+      <input id="nPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN">
+    </div>
+    <p class="err" id="nErr"></p>
+    <div style="display:flex;gap:8px">
+      <button class="btn primary" id="nSave" type="button" style="flex:1;padding:13px">إضافة</button>
+      <button class="btn" id="nCancel" type="button" style="flex:1;padding:13px">إلغاء</button>
+    </div>
+  </div>
+
+  <ul class="rp-list" id="repList"></ul>
+  <p class="rp-empty" id="repEmpty" hidden>مفيش مناديب متسجلين لسه. اضغط «+ مندوب».</p>
+  <p class="note" id="repKept" hidden></p>
+  <p class="note">المناديب اللي بتتحذف بتتشال من القائمة هنا ومن صفحة الدخول، وسجل شغلهم القديم بيفضل محفوظ.</p>
+</div>
 <footer>اضغط على اسم الفرع لفتح موقعه في خرائط Google.</footer>
 </div>
 
@@ -446,6 +500,275 @@ more.addEventListener('click', function(){ shown = Math.min(shown + BATCH, LIMIT
 
 updateBanner();
 render();
+</script>
+
+<script>
+(function(){
+  var CFG = {apiKey:'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8', projectId:'delivery-branches'};
+  var ROOT = 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId + '/databases/(default)/documents/';
+  var K = CFG.apiKey;
+  var NAMES = ['عبدالله (أبو حمدي)','عم هاني','هشام','بيتو','محمد علاء','أحمد ياسر','عبدالله راشد','الزوز','إسلام','محمد (المرج)','عبدالله عماد'];
+
+  function enc(name){
+    var bytes = new TextEncoder().encode(name), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'r_' + btoa(bin).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  }
+  function repPath(n){ return 'reps/' + enc(n); }
+  function S(x){ return {stringValue: x}; }
+  function B(x){ return {booleanValue: x}; }
+  function TS(){ return {timestampValue: new Date().toISOString()}; }
+  function val(f){
+    if (!f) return undefined;
+    if (f.stringValue !== undefined) return f.stringValue;
+    if (f.doubleValue !== undefined) return f.doubleValue;
+    if (f.integerValue !== undefined) return parseFloat(f.integerValue);
+    if (f.booleanValue !== undefined) return f.booleanValue;
+    if (f.arrayValue !== undefined) return (f.arrayValue.values || []).map(function(x){ return val(x); });
+    if (f.timestampValue !== undefined) return f.timestampValue;
+    return undefined;
+  }
+  function listDocs(coll, qs){
+    return fetch(ROOT + coll + '?key=' + K + (qs ? '&' + qs : '')).then(function(r){
+      if (!r.ok) throw new Error('list ' + r.status);
+      return r.json();
+    }).then(function(j){ return j.documents || []; });
+  }
+  function writeDoc(path, fields, mask){
+    var url = ROOT + path + '?key=' + K;
+    if (mask && mask.length) url += mask.map(function(m){ return '&updateMask.fieldPaths=' + encodeURIComponent(m); }).join('');
+    return fetch(url, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fields: fields})}).then(function(r){
+      if (!r.ok) throw new Error('write ' + r.status);
+      return r.json();
+    });
+  }
+
+  function two(n){ return (n < 10 ? '0' : '') + n; }
+  function clock(d){ return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function dayName(d){ return ['الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة','السبت'][d.getDay()]; }
+  function ago(iso){
+    if (!iso) return null;
+    var t = new Date(iso).getTime();
+    if (!t) return null;
+    var m = Math.floor((Date.now() - t) / 60000);
+    if (m < 0) m = 0;
+    if (m < 2) return 'دلوقتي';
+    if (m < 60) return 'من ' + m + ' دقيقة';
+    var h = Math.floor(m / 60);
+    if (h < 24) return 'من ' + h + ' ساعة';
+    var dd = Math.floor(h / 24);
+    return 'من ' + dd + ' يوم';
+  }
+  function when(iso){
+    if (!iso) return null;
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return null;
+    var same = d.toDateString() === new Date().toDateString();
+    return (same ? '' : dayName(d) + ' ') + clock(d);
+  }
+
+  var REPS = [];
+
+  function render(){
+    var ul = document.getElementById('repList');
+    ul.textContent = '';
+    var active = REPS.filter(function(r){ return r.active !== false; });
+    var removed = REPS.length - active.length;
+    document.getElementById('repEmpty').hidden = active.length > 0;
+    document.getElementById('repKept').hidden = removed === 0;
+    if (removed) document.getElementById('repKept').textContent = 'فيه ' + removed + ' مندوب متحذفين — سجلهم محفوظ ومش ظاهرين هنا.';
+
+    active.sort(function(a, b){
+      var ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      var tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return tb - ta;
+    });
+
+    active.forEach(function(r){
+      var li = document.createElement('li');
+      li.className = 'rp-item';
+
+      var head = document.createElement('div');
+      head.className = 'rp-head';
+      var nm = document.createElement('div');
+      nm.className = 'rp-name';
+      nm.textContent = r.name;
+      var pin = document.createElement('span');
+      pin.className = 'rp-pin';
+      pin.textContent = 'PIN ' + (r.pin || '—');
+      head.appendChild(nm); head.appendChild(pin);
+      li.appendChild(head);
+
+      var plan = r.plan || [], done = r.done || [];
+      var prog = document.createElement('div');
+      prog.className = 'rp-prog' + (plan.length ? '' : ' none');
+      prog.textContent = plan.length ? (done.length + ' من ' + plan.length) : 'مفيش خطة لسه';
+      li.appendChild(prog);
+      if (plan.length){
+        var bar = document.createElement('div');
+        bar.className = 'rp-bar';
+        var fill = document.createElement('i');
+        fill.style.width = Math.round(100 * done.length / plan.length) + '%';
+        bar.appendChild(fill);
+        li.appendChild(bar);
+      }
+
+      var m1 = document.createElement('div');
+      m1.className = 'rp-meta';
+      if (r.lastEvent){
+        m1.appendChild(document.createTextNode('آخر فرع خلصه: '));
+        var b = document.createElement('b');
+        b.textContent = r.lastEvent.branch;
+        m1.appendChild(b);
+        m1.appendChild(document.createTextNode(' — ' + (when(r.lastEvent.ts) || '')));
+      } else {
+        m1.textContent = 'لسه مخلصش ولا فرع.';
+      }
+      li.appendChild(m1);
+
+      var m2 = document.createElement('div');
+      m2.className = 'rp-meta';
+      var acts = document.createElement('div');
+      acts.className = 'rp-acts';
+      if (r.lat !== undefined && r.lo !== undefined){
+        m2.appendChild(document.createTextNode('آخر لوكيشن: ' + (ago(r.locAt) || 'مش معروف')));
+        if (!r.locAt || (Date.now() - new Date(r.locAt).getTime()) > 90 * 60000){
+          var sp = document.createElement('span');
+          sp.className = 'rp-stale';
+          sp.textContent = 'قديم';
+          m2.appendChild(sp);
+        }
+        var map = document.createElement('a');
+        map.className = 'rp-link';
+        map.href = 'https://www.google.com/maps/search/?api=1&query=' + r.lat + ',' + r.lo;
+        map.target = '_blank'; map.rel = 'noopener';
+        map.textContent = 'افتح اللوكيشن';
+        acts.appendChild(map);
+      } else {
+        m2.appendChild(document.createTextNode('آخر لوكيشن: مش معروف'));
+      }
+      li.appendChild(m2);
+
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'rp-link';
+      del.style.color = 'var(--danger)';
+      del.style.borderColor = '#f2c8c3';
+      del.textContent = 'حذف';
+      del.addEventListener('click', function(){ removeRep(r); });
+      acts.appendChild(del);
+      li.appendChild(acts);
+
+      ul.appendChild(li);
+    });
+  }
+
+  function load(){
+    document.getElementById('repStamp').textContent = 'بجيب البيانات…';
+    Promise.all([
+      listDocs('reps', 'pageSize=300'),
+      listDocs('events', 'pageSize=400&orderBy=ts%20desc').catch(function(){ return []; })
+    ]).then(function(res){
+      REPS = res[0].map(function(d){
+        var f = d.fields || {};
+        return {
+          name: val(f.name) || '—',
+          pin: val(f.pin) || '',
+          active: (f.active && f.active.booleanValue !== undefined) ? f.active.booleanValue : true,
+          plan: val(f.plan) || [],
+          done: val(f.done) || [],
+          lat: val(f.lat), lo: val(f.lo), locAt: val(f.locAt),
+          updatedAt: val(f.updatedAt) || val(f.createdAt)
+        };
+      });
+      var byRep = {};
+      res[1].forEach(function(d){
+        var f = d.fields || {};
+        var rep = val(f.rep) || '';
+        if (!rep) return;
+        var e = {rep: rep, branch: val(f.branch) || '', ts: val(f.ts) || ''};
+        if (!byRep[rep] || (e.ts && e.ts > byRep[rep].ts)) byRep[rep] = e;
+      });
+      REPS.forEach(function(r){ r.lastEvent = byRep[r.name] || null; });
+      document.getElementById('repStamp').textContent = 'آخر تحديث ' + clock(new Date());
+      render();
+    }).catch(function(){
+      document.getElementById('repStamp').textContent = 'مش عارف أجيب البيانات دلوقتي. جرب «تحديث».';
+    });
+  }
+
+  function removeRep(r){
+    if (!confirm('تحذف «' + r.name + '» من القائمة؟ سجل شغله القديم هيفضل محفوظ، ومش هيقدر يدخل تاني.')) return;
+    writeDoc(repPath(r.name), {active: B(false), name: S(r.name)}, ['active', 'name']).then(function(){
+      r.active = false;
+      render();
+    }).catch(function(){ alert('مش عارف أحذف دلوقتي. جرب تاني.'); });
+  }
+
+  document.getElementById('addRepToggle').addEventListener('click', function(){
+    var p = document.getElementById('addRepPanel');
+    p.hidden = !p.hidden;
+    if (!p.hidden) document.getElementById('nName').focus();
+  });
+  document.getElementById('nCancel').addEventListener('click', function(){
+    document.getElementById('addRepPanel').hidden = true;
+    document.getElementById('nErr').textContent = '';
+  });
+  document.getElementById('nSave').addEventListener('click', function(){
+    var name = (document.getElementById('nName').value || '').trim();
+    var pin = (document.getElementById('nPin').value || '').trim();
+    var err = document.getElementById('nErr');
+    err.textContent = '';
+    if (name.length < 2){ err.textContent = 'اكتب اسم المندوب.'; return; }
+    if (!/^[0-9]{2,6}$/.test(pin)){ err.textContent = 'الPIN من رقمين لـ6 أرقام.'; return; }
+    var exists = REPS.filter(function(r){ return r.name === name; })[0];
+    if (exists && exists.active !== false && !confirm('الاسم ده موجود بالفعل. تحب تغيّر الPIN بتاعه؟')) return;
+    var btn = this;
+    btn.disabled = true;
+    writeDoc(repPath(name), {
+      name: S(name), pin: S(pin), active: B(true), createdAt: TS(), updatedAt: TS()
+    }, ['name', 'pin', 'active', 'createdAt', 'updatedAt']).then(function(){
+      btn.disabled = false;
+      document.getElementById('nName').value = '';
+      document.getElementById('nPin').value = '';
+      document.getElementById('addRepPanel').hidden = true;
+      load();
+    }).catch(function(){
+      btn.disabled = false;
+      err.textContent = 'مش عارف أحفظ دلوقتي. جرب تاني.';
+    });
+  });
+  document.getElementById('repRefresh').addEventListener('click', load);
+
+  var dl = document.getElementById('knownNames');
+  NAMES.forEach(function(n){
+    var o = document.createElement('option');
+    o.value = n;
+    dl.appendChild(o);
+  });
+
+  /* ---- toggle between branches and reps ---- */
+  var HIDE = ['.search', '#count', '#addrow', '#list', '#more', '#note', 'footer', '.sub', '#banner', '#copyNote'];
+  var prev = {}, on = false, loadedOnce = false, timer = null;
+
+  function show(next){
+    on = next;
+    document.getElementById('repView').hidden = !on;
+    document.getElementById('repToggle').textContent = on ? 'الفروع' : 'المناديب';
+    HIDE.forEach(function(sel){
+      var el = document.querySelector(sel);
+      if (!el) return;
+      if (on){ if (!(sel in prev)) prev[sel] = el.hidden; el.hidden = true; }
+      else if (sel in prev){ el.hidden = prev[sel]; delete prev[sel]; }
+    });
+    if (on){
+      if (!loadedOnce){ loadedOnce = true; load(); }
+      if (!timer) timer = setInterval(load, 60000);
+    } else if (timer){ clearInterval(timer); timer = null; }
+  }
+
+  document.getElementById('repToggle').addEventListener('click', function(){ show(!on); });
+})();
 </script>
 </body>
 </html>
