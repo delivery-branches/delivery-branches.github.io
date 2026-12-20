@@ -86,7 +86,7 @@ li.rp-item{background:var(--card);border:1px solid var(--line);border-radius:14p
 .rp-list2 .bn{flex:1;min-width:0;word-break:break-word}
 .rp-list2 .nt{flex:0 0 100%;color:var(--muted);font-size:.78rem}
 .rep-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.rep-row input[type=date]{font-family:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+.rep-row input[type=date],.rep-row input[type=month]{font-family:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
 .rp-day{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .rp-day h3{font-size:.95rem;margin:0 0 2px}
 .rp-day .sm{font-size:.82rem;color:var(--muted);margin:0 0 6px}
@@ -148,6 +148,7 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
     <span style="display:flex;gap:8px">
       <button class="btn primary" id="addRepToggle" type="button">+ مندوب</button>
       <button class="btn" id="repReport" type="button">تقرير اليوم</button>
+      <button class="btn" id="repMonthBtn" type="button">تقرير الشهر</button>
     </span>
     <button class="btn small" id="repRefresh" type="button">تحديث</button>
   </div>
@@ -158,6 +159,14 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
       <input type="date" id="repDate">
     </div>
     <div id="reportOut"></div>
+  </div>
+
+  <div class="rp-panel" id="monthPanel" hidden>
+    <div class="rep-row" style="justify-content:space-between">
+      <h2 style="margin:0">تقرير الشهر</h2>
+      <input type="month" id="repMonth">
+    </div>
+    <div id="monthOut"></div>
   </div>
   <p class="rp-stamp" id="repStamp">بجيب البيانات…</p>
   <p class="note" style="margin-top:6px">الـPIN بيمنع أي مندوب يفتح شغل مندوب تاني — مش حماية قوية.</p>
@@ -735,7 +744,7 @@ render();
     document.getElementById('repStamp').textContent = 'بجيب البيانات…';
     Promise.all([
       listDocs('reps', 'pageSize=300'),
-      listDocs('events', 'pageSize=400&orderBy=ts%20desc').catch(function(){ return []; })
+      listDocs('events', 'pageSize=800&orderBy=ts%20desc').catch(function(){ return []; })
     ]).then(function(res){
       REPS = res[0].map(function(d){
         var f = d.fields || {};
@@ -773,6 +782,83 @@ render();
     }).catch(function(){
       document.getElementById('repStamp').textContent = 'مش عارف أجيب البيانات دلوقتي. جرب «تحديث».';
     });
+  }
+
+  function monthStr(){
+    var d = new Date();
+    return d.getFullYear() + '-' + two(d.getMonth() + 1);
+  }
+  function inMonth(iso, ym){
+    if (!iso) return false;
+    var t = new Date(iso);
+    if (isNaN(t.getTime())) return false;
+    return (t.getFullYear() + '-' + two(t.getMonth() + 1)) === ym;
+  }
+
+  function renderMonth(){
+    var out = document.getElementById('monthOut');
+    if (!out) return;
+    var mi = document.getElementById('repMonth');
+    var ym = mi && mi.value ? mi.value : monthStr();
+    out.textContent = '';
+    var active = REPS.filter(function(r){ return r.active !== false; });
+    var any = false;
+    active.forEach(function(r){
+      var evs = (r.events || []).filter(function(e){ return inMonth(e.ts, ym); });
+      if (!evs.length) return;
+      any = true;
+      var full = evs.filter(function(e){ return e.status === 'full'; });
+      var part = evs.filter(function(e){ return e.status === 'partial'; });
+      var none = evs.filter(function(e){ return e.status === 'none'; });
+      var box = document.createElement('div'); box.className = 'rp-day';
+      var h = document.createElement('h3'); h.textContent = r.name;
+      var sm = document.createElement('p'); sm.className = 'sm';
+      sm.textContent = evs.length + ' فرع اتقفل · تسليم كامل ' + full.length + ' · ناقص ' + part.length + ' · ما تسلمش ' + none.length;
+      box.appendChild(h); box.appendChild(sm);
+      part.forEach(function(e){
+        var p2 = document.createElement('p'); p2.className = 'ln';
+        p2.textContent = 'ناقص: ' + e.branch + ' — ' + (e.note || 'من غير تفاصيل');
+        box.appendChild(p2);
+      });
+      none.forEach(function(e){
+        var p3 = document.createElement('p'); p3.className = 'ln';
+        p3.textContent = 'ما تسلمش: ' + e.branch + ' — ' + (e.note || 'من غير سبب');
+        box.appendChild(p3);
+      });
+      var byDay = {};
+      evs.forEach(function(e){
+        var d = new Date(e.ts);
+        if (isNaN(d.getTime())) return;
+        var k = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+        (byDay[k] = byDay[k] || []).push(e);
+      });
+      var days = Object.keys(byDay).sort().reverse();
+      if (days.length){
+        var head = document.createElement('p'); head.className = 'sm'; head.style.marginTop = '8px';
+        head.textContent = 'باليوم:';
+        box.appendChild(head);
+        days.slice(0, 10).forEach(function(k){
+          var arr = byDay[k];
+          var f2 = arr.filter(function(e){ return e.status === 'full'; }).length;
+          var p3 = arr.filter(function(e){ return e.status === 'partial'; }).length;
+          var n3 = arr.filter(function(e){ return e.status === 'none'; }).length;
+          var line = document.createElement('p'); line.className = 'ln';
+          line.textContent = k.slice(8, 10) + '/' + k.slice(5, 7) + ': ' + arr.length + ' فرع (كامل ' + f2 + ' · ناقص ' + p3 + ' · ما تسلمش ' + n3 + ')';
+          box.appendChild(line);
+        });
+        if (days.length > 10){
+          var more = document.createElement('p'); more.className = 'ln';
+          more.textContent = '+ ' + (days.length - 10) + ' يوم';
+          box.appendChild(more);
+        }
+      }
+      out.appendChild(box);
+    });
+    if (!any){
+      var p = document.createElement('p'); p.className = 'sm';
+      p.textContent = 'مفيش حاجة متسجلة في الشهر ده.';
+      out.appendChild(p);
+    }
   }
 
   function renderReport(){
@@ -877,6 +963,16 @@ render();
     }
   });
   document.getElementById('repDate').addEventListener('change', renderReport);
+  document.getElementById('repMonthBtn').addEventListener('click', function(){
+    var p = document.getElementById('monthPanel');
+    p.hidden = !p.hidden;
+    if (!p.hidden){
+      var mi = document.getElementById('repMonth');
+      if (!mi.value) mi.value = monthStr();
+      renderMonth();
+    }
+  });
+  document.getElementById('repMonth').addEventListener('change', renderMonth);
 
   var dl = document.getElementById('knownNames');
   NAMES.forEach(function(n){
