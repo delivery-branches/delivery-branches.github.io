@@ -851,7 +851,8 @@ render();
     var any = false;
     active.forEach(function(r){
       var evs = (r.events || []).filter(function(e){ return inMonth(e.ts, ym); });
-      if (!evs.length) return;
+      var mAtt = (r.att || []).filter(function(x){ return x.date.indexOf(ym) === 0; });
+      if (!evs.length && !mAtt.length) return;
       any = true;
       var full = evs.filter(function(e){ return e.status === 'full'; });
       var part = evs.filter(function(e){ return e.status === 'partial'; });
@@ -862,6 +863,14 @@ render();
       var unk = evs.filter(function(e){ return e.status === 'unknown'; });
       sm.textContent = evs.length + ' فرع اتقفل · تسليم كامل ' + full.length + ' · ناقص ' + part.length + ' · ما تسلمش ' + none.length + (unk.length ? ' · مسجّل ' + unk.length : '');
       box.appendChild(h); box.appendChild(sm);
+      var atl = document.createElement('p'); atl.className = 'ln';
+      if (a && (a.inTs || a.outTs)){
+        var hhA = a.inTs && a.outTs ? hoursBetween(a.inTs, a.outTs) : null;
+        atl.textContent = 'حضور: ' + (a.inTs ? tOf(a.inTs) : '—') + ' → ' + (a.outTs ? tOf(a.outTs) : 'مفيش انصراف') + (hhA !== null ? ' · ' + hhmmH(hhA) : '');
+      } else {
+        atl.textContent = 'حضور: ما سجلش.';
+      }
+      box.appendChild(atl);
       part.forEach(function(e){
         var p2 = document.createElement('p'); p2.className = 'ln';
         p2.textContent = 'ناقص: ' + e.branch + ' — ' + (e.note || 'من غير تفاصيل');
@@ -920,10 +929,12 @@ render();
     var day = di && di.value ? new Date(di.value + 'T00:00:00') : new Date();
     out.textContent = '';
     var active = REPS.filter(function(r){ return r.active !== false; });
+    var dayKey = day.getFullYear() + '-' + two(day.getMonth() + 1) + '-' + two(day.getDate());
     var any = false;
     active.forEach(function(r){
       var evs = (r.events || []).filter(function(e){ return sameDay(e.ts, day); });
-      if (!evs.length) return;
+      var a = (r.att || []).filter(function(x){ return x.date === dayKey; })[0];
+      if (!evs.length && !a) return;
       any = true;
       var full = evs.filter(function(e){ return e.status === 'full'; });
       var part = evs.filter(function(e){ return e.status === 'partial'; });
@@ -934,6 +945,14 @@ render();
       var unk = evs.filter(function(e){ return e.status === 'unknown'; });
       sm.textContent = evs.length + ' فرع اتقفل · تسليم كامل ' + full.length + ' · ناقص ' + part.length + ' · ما تسلمش ' + none.length + (unk.length ? ' · مسجّل ' + unk.length : '');
       box.appendChild(h); box.appendChild(sm);
+      var atl = document.createElement('p'); atl.className = 'ln';
+      if (a && (a.inTs || a.outTs)){
+        var hhA = a.inTs && a.outTs ? hoursBetween(a.inTs, a.outTs) : null;
+        atl.textContent = 'حضور: ' + (a.inTs ? tOf(a.inTs) : '—') + ' → ' + (a.outTs ? tOf(a.outTs) : 'مفيش انصراف') + (hhA !== null ? ' · ' + hhmmH(hhA) : '');
+      } else {
+        atl.textContent = 'حضور: ما سجلش.';
+      }
+      box.appendChild(atl);
       part.forEach(function(e){
         var p2 = document.createElement('p'); p2.className = 'ln';
         p2.textContent = 'ناقص: ' + e.branch + ' — ' + (e.note || 'من غير تفاصيل');
