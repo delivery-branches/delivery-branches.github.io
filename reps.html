@@ -999,7 +999,7 @@ render();
     if (!REP) return;
     var items = (st.items || []).map(function(i){ return i.n; });
     var done = (st.done || []).slice();
-    enqueue({t:'w', path: repPath(REP), mask:['plan','done','updatedAt'], fields:{plan: A(items), done: A(done), updatedAt: TS()}});
+    enqueue({t:'w', path: repPath(REP), mask:['plan','done','order','updatedAt'], fields:{plan: A(items), done: A(done), order: A((st.manual || [])), updatedAt: TS()}});
     if (lastDone){
       for (var i = 0; i < done.length; i++){
         if (lastDone.indexOf(done[i]) === -1) pushEvent(done[i]);
@@ -1091,9 +1091,10 @@ render();
         return b || {n: n};
       });
       var keepDone = done.filter(function(d){ return items.indexOf(d) > -1; });
+      var order = val(f.order) || [];
       applying = true;
       lastDone = keepDone.slice();
-      window.__plan.set({items: newItems, done: keepDone, start: cur.start});
+      window.__plan.set({items: newItems, done: keepDone, start: cur.start, manual: order.length ? order : null});
       applying = false;
       lastDone = keepDone.slice();
     }).catch(function(){ /* offline: keep local */ });
@@ -1222,7 +1223,12 @@ render();
       }
       if (li) li.classList.remove('dragging');
       var cur = window.__plan.get();
-      window.__plan.set({ items: cur.items, done: cur.done, start: cur.start, manual: names });
+      var byName = {};
+      (cur.items || []).forEach(function(it){ byName[it.n] = it; });
+      var reordered = [];
+      names.forEach(function(n){ if (byName[n]){ reordered.push(byName[n]); delete byName[n]; } });
+      (cur.items || []).forEach(function(it){ if (byName[it.n]){ reordered.push(it); delete byName[it.n]; } });
+      window.__plan.set({ items: reordered, done: cur.done, start: cur.start, manual: names });
       li = null; ol = null;
       showBar();
     }
