@@ -902,6 +902,16 @@ render();
       var unk = evs.filter(function(e){ return e.status === 'unknown'; });
       sm.textContent = evs.length + ' فرع اتقفل · تسليم كامل ' + full.length + ' · ناقص ' + part.length + ' · ما تسلمش ' + none.length + (unk.length ? ' · مسجّل ' + unk.length : '');
       box.appendChild(h); box.appendChild(sm);
+      if (mAtt.length){
+        var totH = 0, miss = [];
+        mAtt.forEach(function(x){
+          if (x.inTs && x.outTs){ var h2 = hoursBetween(x.inTs, x.outTs); if (h2 !== null) totH += h2; }
+          else if (x.inTs && !x.outTs) miss.push(x.date);
+        });
+        var aline = document.createElement('p'); aline.className = 'ln';
+        aline.textContent = 'حضور: ' + mAtt.length + ' يوم · ' + hhmmH(totH) + (miss.length ? ' · ' + miss.length + ' يوم من غير انصراف (' + miss.slice(0, 5).map(function(d){ return d.slice(8, 10) + '/' + d.slice(5, 7); }).join('، ') + (miss.length > 5 ? '…' : '') + ')' : '');
+        box.appendChild(aline);
+      }
       part.forEach(function(e){
         var p2 = document.createElement('p'); p2.className = 'ln';
         p2.textContent = 'ناقص: ' + e.branch + ' — ' + (e.note || 'من غير تفاصيل');
