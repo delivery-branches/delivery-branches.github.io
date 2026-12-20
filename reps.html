@@ -72,8 +72,14 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 /* plan */
 .planbox{margin:14px 0 0}
 .planbox label{display:block;font-size:.85rem;color:var(--muted);margin:12px 0 6px}
-.planbox textarea{width:100%;min-height:110px;padding:12px 14px;font-size:1rem;font-family:inherit;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);outline:none;resize:vertical}
-.planbox textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(11,107,79,.12)}
+.planbox input[type=text]{width:100%;padding:13px 15px;font-size:1.03rem;font-family:inherit;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);outline:none}
+.planbox input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(11,107,79,.12)}
+.sugg{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:230px;overflow-y:auto}
+.sugg button{display:block;width:100%;text-align:right;font-family:inherit;font-size:.95rem;padding:11px 13px;background:transparent;border:0;border-top:1px solid var(--line);color:var(--ink);cursor:pointer}
+.sugg button:first-child{border-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#eef6f2;border:1px solid #cfe5da;border-radius:999px;padding:5px 10px;font-size:.85rem}
+.chip .x{border:0;background:transparent;color:var(--muted);font-size:1rem;line-height:1;cursor:pointer;padding:0 2px}
 .planrow{display:flex;gap:8px}
 .planrow input{flex:1}
 .planrow .btn{flex:0 0 auto}
@@ -118,12 +124,15 @@ ol.stops li+li{border-top:1px solid var(--line)}
 <div id="planView" hidden>
   <div class="planbox">
     <label for="planNames">الفروع اللي معاك</label>
-    <textarea id="planNames" placeholder="كل فرع في سطر"></textarea>
+    <input id="planNames" type="text" placeholder="اكتب اسم الفرع" autocomplete="off">
+    <div class="sugg" id="planSugg" hidden></div>
+    <div class="chips" id="planChips"></div>
     <label for="planStart">تبدأ منين؟</label>
     <div class="planrow">
       <input id="planStart" type="text" placeholder="اسم المخزن أو فرع" autocomplete="off">
       <button class="btn" id="planGeo" type="button">مكاني</button>
     </div>
+    <div class="sugg" id="startSugg" hidden></div>
     <p class="geook" id="geoOk" hidden>من موقعك الحالي</p>
     <div class="addrow" style="margin-top:12px">
       <button class="btn primary" id="planGo" type="button">رتّب الخطة</button>
@@ -532,6 +541,71 @@ render();
     return n + ' فرع';
   }
 
+  var picked = [];
+  var planInput = document.getElementById('planNames');
+  var startInput = document.getElementById('planStart');
+
+  function renderChips(){
+    var box = document.getElementById('planChips');
+    box.textContent = '';
+    for (var i = 0; i < picked.length; i++){
+      (function(idx){
+        var chip = document.createElement('span'); chip.className = 'chip';
+        var t = document.createElement('span'); t.textContent = picked[idx].n;
+        var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×';
+        x.addEventListener('click', function(){ picked.splice(idx, 1); renderChips(); });
+        chip.appendChild(t); chip.appendChild(x); box.appendChild(chip);
+      })(i);
+    }
+  }
+
+  function attachSuggester(input, box, onPick){
+    box.addEventListener('mousedown', function(e){ e.preventDefault(); });
+    input.addEventListener('input', function(){ fill(input.value); });
+    input.addEventListener('focus', function(){ if (input.value) fill(input.value); });
+    input.addEventListener('blur', function(){ setTimeout(function(){ box.hidden = true; }, 200); });
+    function fill(q){
+      var nq = normalize(q || '');
+      box.textContent = '';
+      if (!nq){ box.hidden = true; return; }
+      var starts = [], cont = [];
+      for (var i = 0; i < BRANCHES.length; i++){
+        var b = BRANCHES[i], nm = normalize(b.n);
+        if (nm.indexOf(nq) === 0) starts.push(b);
+        else if (nm.indexOf(nq) > -1) cont.push(b);
+      }
+      var out = starts.concat(cont).slice(0, 8);
+      if (!out.length){ box.hidden = true; return; }
+      for (var k = 0; k < out.length; k++){
+        (function(b){
+          var btn = document.createElement('button');
+          btn.type = 'button'; btn.textContent = b.n;
+          btn.addEventListener('click', function(){ onPick(b); });
+          box.appendChild(btn);
+        })(out[k]);
+      }
+      box.hidden = false;
+    }
+  }
+
+  function addStop(b){
+    for (var i = 0; i < picked.length; i++) if (picked[i].n === b.n) return;
+    picked.push(b); renderChips();
+  }
+
+  attachSuggester(planInput, document.getElementById('planSugg'), function(b){
+    addStop(b); planInput.value = ''; document.getElementById('planSugg').hidden = true;
+  });
+  attachSuggester(startInput, document.getElementById('startSugg'), function(b){
+    startInput.value = b.n; document.getElementById('startSugg').hidden = true;
+  });
+  planInput.addEventListener('keydown', function(e){
+    if (e.key === 'Enter'){
+      var first = document.querySelector('#planSugg button');
+      if (first) first.click();
+    }
+  });
+
   var geo = null;
   var geoOk = document.getElementById('geoOk');
   document.getElementById('planGeo').addEventListener('click', function(){
@@ -543,7 +617,9 @@ render();
   });
 
   document.getElementById('planGo').addEventListener('click', function(){
-    var names = document.getElementById('planNames').value.split(String.fromCharCode(10));
+    var names = picked.map(function(p){ return p.n; });
+    var typed = planInput.value.trim();
+    if (typed) names.push(typed);
     var startTxt = document.getElementById('planStart').value.trim();
     var now = new Date();
     var startMin = now.getHours() * 60 + now.getMinutes();
