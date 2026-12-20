@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f6f7f9">
+<title>متابعة المناديب</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b6b4f'/%3E%3Cpath d='M5 12h14M13 6l6 6-6 6' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#12161c;--muted:#5d6672;--line:#e3e6ea;--accent:#0b6b4f;--danger:#b42318;--warn:#8a5a00;--warnbg:#fff6e0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Kufi Arabic","Cairo",Tahoma,Arial,sans-serif;line-height:1.6;-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px 70px}
+header{margin:4px 0 12px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:1.5rem;margin:0;letter-spacing:-.01em}
+.sub{margin:6px 0 0;color:var(--muted);font-size:.9rem}
+.btn{font-family:inherit;font-size:.92rem;font-weight:700;border-radius:11px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{font-size:.85rem;padding:7px 11px;border-radius:9px}
+.btn.danger{color:var(--danger);border-color:#f2c8c3;background:#fff}
+.rowtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 0}
+.stamp{color:var(--muted);font-size:.84rem}
+ul.reps{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+li.rep{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+.rhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.rname{font-size:1.05rem;font-weight:700;word-break:break-word}
+.pin{font-size:.78rem;color:var(--muted);background:#f2f3f5;border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap;font-weight:700}
+.prog{font-size:.9rem;font-weight:700;color:var(--accent);margin-top:6px}
+.prog.none{color:var(--muted);font-weight:600}
+.bar{height:6px;background:#eef1f3;border-radius:999px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.meta{font-size:.85rem;color:var(--muted);margin-top:8px}
+.meta b{color:var(--ink);font-weight:600}
+.stale{display:inline-block;background:var(--warnbg);color:var(--warn);border:1px solid #f0dcae;border-radius:999px;padding:0 8px;font-size:.72rem;font-weight:700;margin-inline-start:6px}
+.racts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.link{font-family:inherit;font-size:.82rem;font-weight:700;color:var(--accent);background:#fff;border:1px solid #cfe5da;border-radius:9px;padding:6px 10px;text-decoration:none;cursor:pointer}
+.note{color:var(--muted);font-size:.84rem;margin:14px 2px 0}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.panel h2{font-size:1rem;margin:0 0 10px}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:.84rem;color:var(--muted);margin-bottom:5px}
+.field input{width:100%;padding:12px 14px;font-size:1rem;font-family:inherit;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);outline:none}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(11,107,79,.12)}
+.err{color:var(--danger);font-size:.86rem;margin:6px 0 0;min-height:1.1em}
+.empty{color:var(--muted);text-align:center;padding:26px 12px}
+footer{margin-top:22px;color:var(--muted);font-size:.82rem;text-align:center}
+/* gate */
+body.locked .wrap{display:none}
+#gate{position:fixed;inset:0;background:var(--bg);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:34px 16px;overflow:auto}
+body:not(.locked) #gate{display:none}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px}
+.gate-card h2{font-size:1.15rem;margin:0 0 4px}
+.gate-card p{color:var(--muted);font-size:.86rem;margin:0 0 14px}
+.gate-card input{width:100%;padding:12px 14px;font-size:1.25rem;letter-spacing:.3em;text-align:center;font-family:inherit;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);outline:none}
+.gate-card .btn{width:100%;padding:14px;margin-top:8px}
+[hidden]{display:none !important}
+</style>
+</head>
+<body class="locked">
+<div id="gate">
+  <div class="gate-card">
+    <h2>متابعة المناديب</h2>
+    <p>اكتب الكود اللي معاك. الكود ده بسيط، مش حماية قوية — أي حد يعرف اللينك والكود يقدر يفتح.</p>
+    <input id="mPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="الكود">
+    <p class="err" id="mErr"></p>
+    <button class="btn primary" id="mGo" type="button">دخول</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <header>
+    <div class="topbar">
+      <h1>متابعة المناديب</h1>
+      <button class="btn small" id="refresh" type="button">تحديث</button>
+    </div>
+    <p class="sub" id="stamp">بجيب البيانات…</p>
+  </header>
+
+  <div class="rowtop">
+    <button class="btn primary" id="addToggle" type="button">+ مندوب</button>
+  </div>
+
+  <div class="panel" id="addPanel" hidden>
+    <h2>مندوب جديد</h2>
+    <div class="field">
+      <label for="nName">الاسم</label>
+      <input id="nName" type="text" list="knownNames" autocomplete="off" placeholder="اسم المندوب">
+      <datalist id="knownNames"></datalist>
+    </div>
+    <div class="field">
+      <label for="nPin">PIN (من رقمين لـ6 أرقام)</label>
+      <input id="nPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN">
+    </div>
+    <p class="err" id="nErr"></p>
+    <div style="display:flex;gap:8px">
+      <button class="btn primary" id="nSave" type="button" style="flex:1;padding:13px">إضافة</button>
+      <button class="btn" id="nCancel" type="button" style="flex:1;padding:13px">إلغاء</button>
+    </div>
+  </div>
+
+  <ul class="reps" id="reps"></ul>
+  <p class="empty" id="empty" hidden>مفيش مناديب متسجلين لسه. اضغط «+ مندوب».</p>
+
+  <p class="note" id="kept" hidden></p>
+  <p class="note">المناديب اللي بتتحذف بتتشال من القائمة هنا ومن صفحة الدخول، وسجل شغلهم القديم بيفضل محفوظ.</p>
+  <footer>الصفحة دي للمتابعة بس — القراءة والكتابة على نفس البيانات اللي المندوب بيسجل فيها.</footer>
+</div>
+
+<script>
+(function(){
+  var CFG = {apiKey:'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8', projectId:'delivery-branches'};
+  var ROOT = 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId + '/databases/(default)/documents/';
+  var K = CFG.apiKey;
+  var MON_PIN = '4826';
+  var NAMES = ['عبدالله (أبو حمدي)','عم هاني','هشام','بيتو','محمد علاء','أحمد ياسر','عبدالله راشد','الزوز','إسلام','محمد (المرج)','عبدالله عماد'];
+
+  function enc(name){
+    var bytes = new TextEncoder().encode(name), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'r_' + btoa(bin).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  }
+  function repPath(n){ return 'reps/' + enc(n); }
+
+  function S(s){ return {stringValue: s}; }
+  function N(n){ return {doubleValue: n}; }
+  function B(b){ return {booleanValue: b}; }
+  function A(a){ return {arrayValue: {values: a.map(function(x){ return {stringValue: x}; })}}; }
+  function TS(){ return {timestampValue: new Date().toISOString()}; }
+  function val(f){
+    if (!f) return undefined;
+    if (f.stringValue !== undefined) return f.stringValue;
+    if (f.doubleValue !== undefined) return f.doubleValue;
+    if (f.integerValue !== undefined) return parseFloat(f.integerValue);
+    if (f.booleanValue !== undefined) return f.booleanValue;
+    if (f.arrayValue !== undefined) return (f.arrayValue.values || []).map(function(x){ return val(x); });
+    if (f.timestampValue !== undefined) return f.timestampValue;
+    return undefined;
+  }
+  function listDocs(coll, qs){
+    return fetch(ROOT + coll + '?key=' + K + (qs ? '&' + qs : '')).then(function(r){
+      if (!r.ok) throw new Error('list ' + r.status);
+      return r.json();
+    }).then(function(j){ return j.documents || []; });
+  }
+  function writeDoc(path, fields, mask){
+    var url = ROOT + path + '?key=' + K;
+    if (mask && mask.length) url += mask.map(function(m){ return '&updateMask.fieldPaths=' + encodeURIComponent(m); }).join('');
+    return fetch(url, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fields: fields})}).then(function(r){
+      if (!r.ok) throw new Error('write ' + r.status);
+      return r.json();
+    });
+  }
+
+  function two(n){ return (n < 10 ? '0' : '') + n; }
+  function clock(d){ return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function dayName(d){
+    var days = ['الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة','السبت'];
+    return days[d.getDay()];
+  }
+  function ago(iso){
+    if (!iso) return null;
+    var t = new Date(iso).getTime();
+    if (!t) return null;
+    var m = Math.floor((Date.now() - t) / 60000);
+    if (m < 0) m = 0;
+    if (m < 2) return 'دلوقتي';
+    if (m < 60) return 'من ' + m + ' دقيقة';
+    var h = Math.floor(m / 60);
+    if (h < 24) return 'من ' + h + (h === 1 ? ' ساعة' : ' ساعة');
+    var dd = Math.floor(h / 24);
+    return 'من ' + dd + (dd === 1 ? ' يوم' : ' يوم');
+  }
+  function when(iso){
+    if (!iso) return null;
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return null;
+    var today = new Date();
+    var same = d.toDateString() === today.toDateString();
+    return (same ? '' : dayName(d) + ' ') + clock(d);
+  }
+  function plural(n){
+    if (n === 1) return 'فرع واحد';
+    if (n === 2) return 'فرعين';
+    if (n <= 10) return n + ' فروع';
+    return n + ' فرع';
+  }
+
+  var REPS = [], EVENTS = [];
+
+  function render(){
+    var ul = document.getElementById('reps');
+    ul.textContent = '';
+    var active = REPS.filter(function(r){ return r.active !== false; });
+    var removed = REPS.length - active.length;
+    document.getElementById('empty').hidden = active.length > 0;
+    document.getElementById('kept').hidden = removed === 0;
+    if (removed) document.getElementById('kept').textContent = 'فيه ' + removed + ' مندوب متحذفين — سجلهم محفوظ ومش ظاهرين هنا.';
+
+    active.sort(function(a, b){
+      var ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      var tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return tb - ta;
+    });
+
+    active.forEach(function(r){
+      var li = document.createElement('li');
+      li.className = 'rep';
+
+      var head = document.createElement('div');
+      head.className = 'rhead';
+      var nm = document.createElement('div');
+      nm.className = 'rname';
+      nm.textContent = r.name;
+      var pin = document.createElement('span');
+      pin.className = 'pin';
+      pin.textContent = 'PIN ' + (r.pin || '—');
+      head.appendChild(nm); head.appendChild(pin);
+      li.appendChild(head);
+
+      var plan = r.plan || [], done = r.done || [];
+      var prog = document.createElement('div');
+      prog.className = 'prog' + (plan.length ? '' : ' none');
+      prog.textContent = plan.length ? (done.length + ' من ' + plan.length) : 'مفيش خطة لسه';
+      li.appendChild(prog);
+      if (plan.length){
+        var bar = document.createElement('div');
+        bar.className = 'bar';
+        var fill = document.createElement('i');
+        fill.style.width = Math.round(100 * done.length / plan.length) + '%';
+        bar.appendChild(fill);
+        li.appendChild(bar);
+      }
+
+      var last = r.lastEvent;
+      var m1 = document.createElement('div');
+      m1.className = 'meta';
+      if (last){
+        m1.innerHTML = '';
+        m1.appendChild(document.createTextNode('آخر فرع خلصه: '));
+        var b = document.createElement('b'); b.textContent = last.branch; m1.appendChild(b);
+        m1.appendChild(document.createTextNode(' — ' + (when(last.ts) || '')));
+      } else {
+        m1.textContent = 'لسه مخلصش ولا فرع.';
+      }
+      li.appendChild(m1);
+
+      var m2 = document.createElement('div');
+      m2.className = 'meta';
+      var locTxt = 'آخر لوكيشن: ';
+      if (r.lat !== undefined && r.lo !== undefined){
+        var a = ago(r.locAt);
+        locTxt += (a || 'مش معروف');
+        m2.appendChild(document.createTextNode(locTxt));
+        var stale = !r.locAt || (Date.now() - new Date(r.locAt).getTime()) > 90 * 60000;
+        if (stale){
+          var sp = document.createElement('span'); sp.className = 'stale'; sp.textContent = 'قديم';
+          m2.appendChild(sp);
+        }
+        var acts = document.createElement('div');
+        acts.className = 'racts';
+        var map = document.createElement('a');
+        map.className = 'link';
+        map.href = 'https://www.google.com/maps/search/?api=1&query=' + r.lat + ',' + r.lo;
+        map.target = '_blank'; map.rel = 'noopener';
+        map.textContent = 'افتح اللوكيشن';
+        acts.appendChild(map);
+        var del = document.createElement('button');
+        del.type = 'button'; del.className = 'link'; del.style.color = 'var(--danger)'; del.style.borderColor = '#f2c8c3';
+        del.textContent = 'حذف';
+        del.addEventListener('click', function(){ removeRep(r); });
+        acts.appendChild(del);
+        li.appendChild(m2);
+        li.appendChild(acts);
+      } else {
+        locTxt += 'مش معروف';
+        m2.appendChild(document.createTextNode(locTxt));
+        li.appendChild(m2);
+        var acts2 = document.createElement('div');
+        acts2.className = 'racts';
+        var del2 = document.createElement('button');
+        del2.type = 'button'; del2.className = 'link'; del2.style.color = 'var(--danger)'; del2.style.borderColor = '#f2c8c3';
+        del2.textContent = 'حذف';
+        del2.addEventListener('click', function(){ removeRep(r); });
+        acts2.appendChild(del2);
+        li.appendChild(acts2);
+      }
+
+      ul.appendChild(li);
+    });
+  }
+
+  function load(){
+    document.getElementById('stamp').textContent = 'بجيب البيانات…';
+    Promise.all([
+      listDocs('reps', 'pageSize=300'),
+      listDocs('events', 'pageSize=400&orderBy=ts%20desc').catch(function(){ return []; })
+    ]).then(function(res){
+      REPS = res[0].map(function(d){
+        var f = d.fields || {};
+        return {
+          id: d.name.split('/').pop(),
+          name: val(f.name) || '—',
+          pin: val(f.pin) || '',
+          active: (f.active && f.active.booleanValue !== undefined) ? f.active.booleanValue : true,
+          plan: val(f.plan) || [],
+          done: val(f.done) || [],
+          lat: val(f.lat), lo: val(f.lo), locAt: val(f.locAt),
+          updatedAt: val(f.updatedAt) || val(f.createdAt)
+        };
+      });
+      EVENTS = res[1].map(function(d){
+        var f = d.fields || {};
+        return {rep: val(f.rep) || '', branch: val(f.branch) || '', ts: val(f.ts) || ''};
+      });
+      var byRep = {};
+      EVENTS.forEach(function(e){
+        if (!e.rep) return;
+        if (!byRep[e.rep] || (e.ts && e.ts > byRep[e.rep].ts)) byRep[e.rep] = e;
+      });
+      REPS.forEach(function(r){ r.lastEvent = byRep[r.name] || null; });
+      var now = new Date();
+      document.getElementById('stamp').textContent = 'آخر تحديث ' + clock(now);
+      render();
+    }).catch(function(err){
+      document.getElementById('stamp').textContent = 'مش عارف أجيب البيانات دلوقتي. جرب «تحديث».';
+    });
+  }
+
+  function removeRep(r){
+    if (!confirm('تحذف «' + r.name + '» من القائمة؟ سجل شغله القديم هيفضل محفوظ، ومش هيقدر يدخل تاني.')) return;
+    writeDoc(repPath(r.name), {active: B(false), name: S(r.name)}, ['active', 'name']).then(function(){
+      r.active = false;
+      render();
+    }).catch(function(){
+      alert('مش عارف أحذف دلوقتي. جرب تاني.');
+    });
+  }
+
+  document.getElementById('addToggle').addEventListener('click', function(){
+    var p = document.getElementById('addPanel');
+    p.hidden = !p.hidden;
+    if (!p.hidden) document.getElementById('nName').focus();
+  });
+  document.getElementById('nCancel').addEventListener('click', function(){
+    document.getElementById('addPanel').hidden = true;
+    document.getElementById('nErr').textContent = '';
+  });
+  document.getElementById('nSave').addEventListener('click', function(){
+    var name = (document.getElementById('nName').value || '').trim();
+    var pin = (document.getElementById('nPin').value || '').trim();
+    var err = document.getElementById('nErr');
+    err.textContent = '';
+    if (name.length < 2){ err.textContent = 'اكتب اسم المندوب.'; return; }
+    if (!/^[0-9]{2,6}$/.test(pin)){ err.textContent = 'الPIN من رقمين لـ6 أرقام.'; return; }
+    var exists = REPS.filter(function(r){ return r.name === name; })[0];
+    if (exists && exists.active !== false && !confirm('الاسم ده موجود بالفعل. تحب تغيّر الPIN بتاعه؟')) return;
+    var btn = this;
+    btn.disabled = true;
+    writeDoc(repPath(name), {
+      name: S(name), pin: S(pin), active: B(true), createdAt: TS(), updatedAt: TS()
+    }, ['name', 'pin', 'active', 'createdAt', 'updatedAt']).then(function(){
+      btn.disabled = false;
+      document.getElementById('nName').value = '';
+      document.getElementById('nPin').value = '';
+      document.getElementById('addPanel').hidden = true;
+      load();
+    }).catch(function(){
+      btn.disabled = false;
+      err.textContent = 'مش عارف أحفظ دلوقتي. جرب تاني.';
+    });
+  });
+
+  document.getElementById('refresh').addEventListener('click', load);
+
+  /* gate */
+  function unlock(){
+    document.body.classList.remove('locked');
+    try { sessionStorage.setItem('ft_mon_ok', '1'); } catch(e){}
+    load();
+    setInterval(load, 60000);
+  }
+  document.getElementById('mGo').addEventListener('click', function(){
+    var v = (document.getElementById('mPin').value || '').trim();
+    if (v === MON_PIN) unlock();
+    else document.getElementById('mErr').textContent = 'الكود غلط.';
+  });
+  document.getElementById('mPin').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') document.getElementById('mGo').click();
+  });
+
+  var dl = document.getElementById('knownNames');
+  NAMES.forEach(function(n){
+    var o = document.createElement('option');
+    o.value = n;
+    dl.appendChild(o);
+  });
+
+  try {
+    if (sessionStorage.getItem('ft_mon_ok') === '1') unlock();
+  } catch(e){}
+})();
+</script>
+</body>
+</html>

@@ -65,6 +65,26 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 .actions .btn{flex:1;padding:13px}
 [hidden]{display:none !important}
 
+
+/* rep gate */
+body.locked .wrap{display:none}
+#gate{position:fixed;inset:0;background:var(--bg);z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:30px 16px;overflow:auto}
+body:not(.locked) #gate{display:none}
+.gate-card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px}
+.gate-card h2{font-size:1.2rem;margin:0 0 4px}
+.gate-card p.gsub{color:var(--muted);font-size:.88rem;margin:0 0 16px}
+.gate-card select{width:100%;padding:13px 15px;font-size:1.03rem;font-family:inherit;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+.gate-card .field{margin-bottom:12px}
+.gate-card .field label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:5px}
+.gate-card .field input{width:100%;padding:12px 14px;font-size:1.1rem;font-family:inherit;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);outline:none}
+#gPin{letter-spacing:.3em;text-align:center;font-size:1.3rem}
+.gate-card .btn{width:100%;padding:14px;margin-top:4px}
+.repbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 0;padding:8px 12px;background:#eef6f2;border:1px solid #cfe5da;border-radius:11px;font-size:.86rem}
+.repbar b{font-weight:700}
+.repbar .r{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.repbar button{font-family:inherit;font-size:.8rem;font-weight:700;border:1px solid #cfe5da;background:#fff;color:var(--accent);border-radius:9px;padding:5px 10px;cursor:pointer}
+.syncdot{font-size:.75rem;color:var(--muted);white-space:nowrap}
+.syncdot.off{color:var(--warn)}
 /* tabs (reps page only) */
 .tabs{display:flex;gap:8px;margin:12px 0 0}
 .tab{flex:1;font-family:inherit;font-size:.92rem;font-weight:700;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;white-space:nowrap}
@@ -107,12 +127,33 @@ ol.stops li+li{border-top:1px solid var(--line)}
 .planmiss{color:var(--muted);font-size:.85rem;margin:10px 2px 0}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="gate">
+  <div class="gate-card">
+    <h2>مين معانا؟</h2>
+    <p class="gsub">اختار اسمك واكتب الـPIN اللي المسؤول اداهولك.</p>
+    <div class="field">
+      <label for="gName">الاسم</label>
+      <select id="gName"></select>
+    </div>
+    <div class="field" id="gOtherWrap" hidden>
+      <label for="gOther">اكتب اسمك</label>
+      <input id="gOther" type="text" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="gPin">PIN</label>
+      <input id="gPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+    </div>
+    <p class="err" id="gErr"></p>
+    <button class="btn primary" id="gGo" type="button">دخول</button>
+  </div>
+</div>
 <div class="wrap">
 <header>
   <div class="topbar">
     <h1>فروع التسليم</h1>
   </div>
+  <div class="repbar" id="repBar" hidden><span>انت داخل باسم <b id="repWho"></b></span><span class="r"><span class="syncdot" id="syncDot"></span><button id="repOut" type="button">تسجيل خروج</button></span></div>
   <p class="sub">ابحث عن اسم الفرع، ثم اضغط عليه لفتح موقعه على خرائط Google.</p>
 </header>
 
@@ -559,16 +600,18 @@ render();
   }
 
   var STORE_PLAN = 'ft_plan_v1';
+  function storeKey(){ return STORE_PLAN + (window.REP_KEY ? ':' + window.REP_KEY : ''); }
   var state = { items: [], done: [], start: null };
   var planInput = document.getElementById('planNames');
   var startInput = document.getElementById('planStart');
 
   function saveState(){
-    try { localStorage.setItem(STORE_PLAN, JSON.stringify(state)); } catch (e) {}
+    try { localStorage.setItem(storeKey(), JSON.stringify(state)); } catch (e) {}
+    if (window.__planChanged) { try { window.__planChanged(state); } catch (e) {} }
   }
   function loadState(){
     try {
-      var raw = localStorage.getItem(STORE_PLAN);
+      var raw = localStorage.getItem(storeKey());
       if (!raw) return;
       var d = JSON.parse(raw);
       if (d && d.items) state = { items: d.items || [], done: d.done || [], start: d.start || null };
@@ -782,6 +825,23 @@ render();
   renderChips();
   renderPlan();
 
+  window.__plan = {
+    get: function(){ return state; },
+    find: function(n){ return findBranch(n); },
+    set: function(s){
+      state = { items: (s && s.items) || [], done: (s && s.done) || [], start: (s && s.start) || null };
+      if (state.start && state.start.name) startInput.value = state.start.name;
+      if (state.start && state.start.type === 'geo') document.getElementById('geoOk').hidden = false;
+      saveState(); renderChips(); renderPlan();
+    },
+    reload: function(){
+      state = { items: [], done: [], start: null };
+      startInput.value = '';
+      document.getElementById('geoOk').hidden = true;
+      loadState(); renderChips(); renderPlan();
+    }
+  };
+
   /* two tabs */
   var view = 'all';
   var origRender = render;
@@ -814,6 +874,279 @@ render();
   }
   document.getElementById('tabAll').addEventListener('click', function(){ setView('all'); });
   document.getElementById('tabPlan').addEventListener('click', function(){ setView('plan'); });
+})();
+</script>
+
+<script>
+(function(){
+  var CFG = {apiKey:'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8', projectId:'delivery-branches'};
+  var ROOT = 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId + '/databases/(default)/documents/';
+  var K = CFG.apiKey;
+  var REP = null;
+
+  var NAMES = ['عبدالله (أبو حمدي)','عم هاني','هشام','بيتو','محمد علاء','أحمد ياسر','عبدالله راشد','الزوز','إسلام','محمد (المرج)','عبدالله عماد'];
+
+  function enc(name){
+    var bytes = new TextEncoder().encode(name), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'r_' + btoa(bin).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  }
+  function repPath(n){ return 'reps/' + enc(n); }
+
+  function S(s){ return {stringValue: s}; }
+  function N(n){ return {doubleValue: n}; }
+  function B(b){ return {booleanValue: b}; }
+  function A(a){ return {arrayValue: {values: a.map(function(x){ return {stringValue: x}; })}}; }
+  function TS(){ return {timestampValue: new Date().toISOString()}; }
+  function val(f){
+    if (!f) return undefined;
+    if (f.stringValue !== undefined) return f.stringValue;
+    if (f.doubleValue !== undefined) return f.doubleValue;
+    if (f.integerValue !== undefined) return parseFloat(f.integerValue);
+    if (f.booleanValue !== undefined) return f.booleanValue;
+    if (f.arrayValue !== undefined) return (f.arrayValue.values || []).map(function(x){ return val(x); });
+    if (f.timestampValue !== undefined) return f.timestampValue;
+    return undefined;
+  }
+
+  function readDoc(path){
+    return fetch(ROOT + path + '?key=' + K).then(function(r){
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('read ' + r.status);
+      return r.json();
+    });
+  }
+  function writeDoc(path, fields, mask){
+    var url = ROOT + path + '?key=' + K;
+    if (mask && mask.length) url += mask.map(function(m){ return '&updateMask.fieldPaths=' + encodeURIComponent(m); }).join('');
+    return fetch(url, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fields: fields})}).then(function(r){
+      if (!r.ok) throw new Error('write ' + r.status);
+      return r.json();
+    });
+  }
+  function createDoc(coll, fields){
+    return fetch(ROOT + coll + '?key=' + K, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fields: fields})}).then(function(r){
+      if (!r.ok) throw new Error('create ' + r.status);
+      return r.json();
+    });
+  }
+
+  /* ---- offline queue ---- */
+  var QK = 'ft_q_v1';
+  function qload(){ try { return JSON.parse(localStorage.getItem(QK) || '[]'); } catch(e){ return []; } }
+  function qsave(q){ try { localStorage.setItem(QK, JSON.stringify(q)); } catch(e){} }
+  function dot(ok, txt){
+    var d = document.getElementById('syncDot');
+    if (!d) return;
+    d.textContent = txt;
+    d.className = 'syncdot' + (ok ? '' : ' off');
+  }
+  var flushing = false;
+  function flush(){
+    if (flushing) return;
+    var q = qload();
+    if (!q.length){ dot(true, 'متزامن ✓'); return; }
+    flushing = true;
+    var op = q[0];
+    var p = (op.t === 'w') ? writeDoc(op.path, op.fields, op.mask) : createDoc(op.coll, op.fields);
+    p.then(function(){
+      var cur = qload(); cur.shift(); qsave(cur);
+      flushing = false;
+      dot(true, 'متزامن ✓');
+      if (cur.length) setTimeout(flush, 40);
+    }).catch(function(){
+      flushing = false;
+      dot(false, 'مش متزامن — هيحاول تاني');
+      setTimeout(flush, 15000);
+    });
+  }
+  function enqueue(op){
+    var q = qload(); q.push(op); qsave(q);
+    dot(false, 'بيزامن…');
+    flush();
+  }
+  window.addEventListener('online', function(){ flush(); });
+
+  /* ---- plan -> store ---- */
+  var lastDone = null, applying = false;
+  window.__planChanged = function(st){
+    if (applying){ lastDone = (st.done || []).slice(); return; }
+    if (!REP) return;
+    var items = (st.items || []).map(function(i){ return i.n; });
+    var done = (st.done || []).slice();
+    enqueue({t:'w', path: repPath(REP), mask:['plan','done','updatedAt'], fields:{plan: A(items), done: A(done), updatedAt: TS()}});
+    if (lastDone){
+      for (var i = 0; i < done.length; i++){
+        if (lastDone.indexOf(done[i]) === -1) pushEvent(done[i]);
+      }
+    }
+    lastDone = done;
+  };
+
+  function pushEvent(branch){
+    var send = function(la, lo){
+      var f = {rep: S(REP), branch: S(branch), ts: TS()};
+      if (la !== null && la !== undefined){ f.lat = N(la); f.lo = N(lo); }
+      enqueue({t:'c', coll:'events', fields: f});
+      if (la !== null && la !== undefined){
+        enqueue({t:'w', path: repPath(REP), mask:['lat','lo','locAt'], fields:{lat: N(la), lo: N(lo), locAt: TS()}});
+      }
+    };
+    if (navigator.geolocation){
+      var done = false;
+      var t = setTimeout(function(){ if (!done){ done = true; send(null, null); } }, 4500);
+      navigator.geolocation.getCurrentPosition(function(pos){
+        if (done) return; done = true; clearTimeout(t);
+        send(pos.coords.latitude, pos.coords.longitude);
+      }, function(){
+        if (done) return; done = true; clearTimeout(t);
+        send(null, null);
+      }, {timeout: 4000, maximumAge: 60000});
+    } else send(null, null);
+  }
+
+  /* ---- gate ---- */
+  function cachePin(n, p){
+    try {
+      var c = JSON.parse(localStorage.getItem('ft_pins_v1') || '{}');
+      c[n] = p;
+      localStorage.setItem('ft_pins_v1', JSON.stringify(c));
+    } catch(e){}
+  }
+  function cachedPin(n){
+    try { return JSON.parse(localStorage.getItem('ft_pins_v1') || '{}')[n]; } catch(e){ return undefined; }
+  }
+  function gateMsg(t){
+    document.getElementById('gErr').textContent = t || '';
+  }
+
+  function enter(name, pin){
+    REP = name;
+    window.REP_KEY = name;
+    try { localStorage.setItem('ft_rep_v1', JSON.stringify({n: name, pin: pin})); } catch(e){}
+    document.body.classList.remove('locked');
+    document.getElementById('repBar').hidden = false;
+    document.getElementById('repWho').textContent = name;
+    if (window.__plan) window.__plan.reload();
+    lastDone = (window.__plan ? (window.__plan.get().done || []) : []).slice();
+    pullPlan();
+    flush();
+  }
+
+  function signOut(){
+    REP = null;
+    window.REP_KEY = null;
+    try { localStorage.removeItem('ft_rep_v1'); } catch(e){}
+    document.body.classList.add('locked');
+    document.getElementById('repBar').hidden = true;
+    document.getElementById('gPin').value = '';
+    gateMsg('');
+    if (window.__plan) window.__plan.reload();
+  }
+
+  function pullPlan(){
+    if (!REP) return;
+    readDoc(repPath(REP)).then(function(doc){
+      if (!doc || !doc.fields) return;
+      var f = doc.fields;
+      if (f.active && f.active.booleanValue === false){
+        signOut();
+        gateMsg('الاسم ده متوقف. كلم المسؤول.');
+        return;
+      }
+      if (f.pin && f.pin.stringValue) cachePin(REP, f.pin.stringValue);
+      if (!f.plan) return;
+      var items = val(f.plan) || [];
+      var done = val(f.done) || [];
+      var cur = window.__plan.get();
+      var localItems = (cur && cur.items) || [];
+      if (!items.length && localItems.length) return;   /* local newer than store */
+      var newItems = items.map(function(n){
+        var b = window.__plan.find(n);
+        return b || {n: n};
+      });
+      var keepDone = done.filter(function(d){ return items.indexOf(d) > -1; });
+      applying = true;
+      lastDone = keepDone.slice();
+      window.__plan.set({items: newItems, done: keepDone, start: cur.start});
+      applying = false;
+      lastDone = keepDone.slice();
+    }).catch(function(){ /* offline: keep local */ });
+  }
+
+  /* ---- gate wiring ---- */
+  var sel = document.getElementById('gName');
+  var opt0 = document.createElement('option');
+  opt0.value = ''; opt0.textContent = 'اختار اسمك';
+  sel.appendChild(opt0);
+  NAMES.forEach(function(n){
+    var o = document.createElement('option');
+    o.value = n; o.textContent = n;
+    sel.appendChild(o);
+  });
+  var other = document.createElement('option');
+  other.value = '__other'; other.textContent = 'اسم تاني';
+  sel.appendChild(other);
+
+  sel.addEventListener('change', function(){
+    document.getElementById('gOtherWrap').hidden = (sel.value !== '__other');
+  });
+
+  function chosenName(){
+    if (sel.value === '__other') return (document.getElementById('gOther').value || '').trim();
+    return sel.value;
+  }
+
+  document.getElementById('gGo').addEventListener('click', function(){
+    var btn = this;
+    var name = chosenName();
+    var pin = (document.getElementById('gPin').value || '').trim();
+    gateMsg('');
+    if (!name){ gateMsg('اختار اسمك الأول.'); return; }
+    if (!/^[0-9]{2,6}$/.test(pin)){ gateMsg('الPIN من رقمين لـ6 أرقام.'); return; }
+    btn.disabled = true;
+    btn.textContent = 'بنتأكد…';
+    readDoc(repPath(name)).then(function(doc){
+      btn.disabled = false;
+      btn.textContent = 'دخول';
+      if (!doc || !doc.fields){
+        gateMsg('الاسم ده لسه مش متسجل عند المسؤول. اطلب منه يضيفك.');
+        return;
+      }
+      var f = doc.fields;
+      if (f.active && f.active.booleanValue === false){
+        gateMsg('الاسم ده متوقف. كلم المسؤول.');
+        return;
+      }
+      var real = (f.pin && f.pin.stringValue) || '';
+      if (!real){ gateMsg('مفيش PIN متسجل للاسم ده. كلم المسؤول.'); return; }
+      if (real !== pin){ gateMsg('الPIN غلط.'); return; }
+      cachePin(name, pin);
+      enter(name, pin);
+    }).catch(function(){
+      btn.disabled = false;
+      btn.textContent = 'دخول';
+      var c = cachedPin(name);
+      if (c && c === pin){ enter(name, pin); return; }
+      gateMsg('مفيش نت ومفيش PIN محفوظ على الجهاز للاسم ده. جرب لما النت يرجع.');
+    });
+  });
+
+  document.getElementById('gPin').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') document.getElementById('gGo').click();
+  });
+
+  document.getElementById('repOut').addEventListener('click', function(){
+    if (qload().length && !confirm('فيه حاجات لسه بتتزامن. تسجل خروج برضه؟')) return;
+    signOut();
+  });
+
+  /* ---- restore session ---- */
+  try {
+    var saved = JSON.parse(localStorage.getItem('ft_rep_v1') || 'null');
+    if (saved && saved.n){ enter(saved.n, saved.pin); }
+  } catch(e){}
+  flush();
 })();
 </script>
 </body>
