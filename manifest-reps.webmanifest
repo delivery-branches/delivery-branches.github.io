@@ -1,6 +1,6 @@
 {
-  "name": "شغلي",
-  "short_name": "شغلي",
+  "name": "مناديب أيكونيك",
+  "short_name": "مناديب أيكونيك",
   "description": "خطة الفروع اليومية للمندوب",
   "start_url": "./reps.html",
   "scope": "./",
@@ -11,7 +11,17 @@
   "lang": "ar",
   "dir": "rtl",
   "icons": [
-    { "src": "./icon-reps-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./icon-reps-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    {
+      "src": "./icon-reps-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-reps-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }
