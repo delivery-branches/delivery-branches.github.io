@@ -94,6 +94,14 @@ li.rp-item{background:var(--card);border:1px solid var(--line);border-radius:14p
 .rp-day .ln{font-size:.85rem;margin:4px 0 0}
 
 .rp-empty{color:var(--muted);text-align:center;padding:26px 12px}
+body.locked .wrap{display:none}
+#ogate{position:fixed;inset:0;background:var(--bg);z-index:70;display:flex;align-items:flex-start;justify-content:center;padding:36px 16px;overflow:auto}
+body:not(.locked) #ogate{display:none}
+#ogate .card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px}
+#ogate h2{font-size:1.15rem;margin:0 0 4px}
+#ogate p.hint{color:var(--muted);font-size:.84rem;margin:0 0 14px}
+#ogate input{width:100%;padding:12px 14px;font-size:1.05rem;font-family:inherit;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);outline:none}
+#ogate .btn{width:100%;padding:14px;margin-top:10px}
 footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(18,22,28,.45);display:flex;align-items:flex-end;justify-content:center;padding:0;z-index:20}
@@ -110,7 +118,16 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 [hidden]{display:none !important}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="ogate">
+  <div class="card">
+    <h2>الصفحة دي محتاجة باسورد</h2>
+    <p class="hint">الباسورد بيمنع أي حد يفتح اللينك — ده مش حماية قوية.</p>
+    <input id="opw" type="password" autocomplete="current-password" placeholder="الباسورد">
+    <p class="err" id="oerr"></p>
+    <button class="btn primary" id="ogo" type="button">دخول</button>
+  </div>
+</div>
 <div class="wrap">
 <header>
   <div class="topbar">
@@ -152,6 +169,28 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
       <button class="btn" id="repMonthBtn" type="button">تقرير الشهر</button>
     </span>
     <button class="btn small" id="repRefresh" type="button">تحديث</button>
+  </div>
+
+  <div class="rp-top" style="margin-top:8px">
+    <button class="btn small" id="pwToggle" type="button">تغيير الباسورد</button>
+    <button class="btn small" id="ownerOut" type="button">خروج</button>
+  </div>
+
+  <div class="rp-panel" id="pwPanel" hidden>
+    <h2>تغيير الباسورد</h2>
+    <div class="field">
+      <label for="pwCur">الباسورد الحالي</label>
+      <input id="pwCur" type="password" autocomplete="current-password">
+    </div>
+    <div class="field">
+      <label for="pwNew">الباسورد الجديد</label>
+      <input id="pwNew" type="password" autocomplete="new-password">
+    </div>
+    <p class="err" id="pwErr"></p>
+    <div style="display:flex;gap:8px">
+      <button class="btn primary" id="pwSave" type="button" style="flex:1;padding:13px">حفظ</button>
+      <button class="btn" id="pwCancel" type="button" style="flex:1;padding:13px">إلغاء</button>
+    </div>
   </div>
 
   <div class="rp-panel" id="reportPanel" hidden>
@@ -1079,6 +1118,122 @@ render();
   }
 
   document.getElementById('repToggle').addEventListener('click', function(){ show(!on); });
+})();
+</script>
+
+<script>
+(function(){
+  var CFG = {apiKey:'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8', projectId:'delivery-branches'};
+  var ROOT = 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId + '/databases/(default)/documents/';
+  var K = CFG.apiKey;
+  var LK = 'ft_owner_v1';
+  var DEFAULT_PW = 'iconic2026';
+  var current = null;
+
+  function sha(txt){
+    var bytes = new TextEncoder().encode('ft:' + txt);
+    return crypto.subtle.digest('SHA-256', bytes).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function getHash(){
+    return fetch(ROOT + 'config/main?key=' + K).then(function(r){
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('read ' + r.status);
+      return r.json();
+    }).then(function(doc){
+      var f = doc && doc.fields;
+      return f && f.pwhash ? f.pwhash.stringValue : null;
+    });
+  }
+  function setHash(h){
+    var body = {fields: {pwhash: {stringValue: h}, updatedAt: {timestampValue: new Date().toISOString()}}};
+    return fetch(ROOT + 'config/main?key=' + K + '&updateMask.fieldPaths=pwhash&updateMask.fieldPaths=updatedAt', {
+      method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    }).then(function(r){ if (!r.ok) throw new Error('write ' + r.status); return true; });
+  }
+  function open(){
+    document.body.classList.remove('locked');
+  }
+  function showErr(t){ document.getElementById('oerr').textContent = t || ''; }
+
+  function boot(){
+    var cached = null;
+    try { cached = localStorage.getItem(LK); } catch(e){}
+    getHash().then(function(h){
+      if (!h){
+        return sha(DEFAULT_PW).then(function(hh){ return setHash(hh).then(function(){ return hh; }); });
+      }
+      return h;
+    }).then(function(h){
+      current = h;
+      if (cached && cached === h){ open(); }
+      else { showErr(''); }
+    }).catch(function(){
+      if (cached){ current = cached; open(); }
+      else showErr('محتاج نت أول مرة عشان تتأكد من الباسورد.');
+    });
+  }
+
+  document.getElementById('ogo').addEventListener('click', function(){
+    var v = document.getElementById('opw').value || '';
+    if (!v){ showErr('اكتب الباسورد.'); return; }
+    showErr('');
+    sha(v).then(function(h){
+      return getHash().then(function(real){
+        var target = real || current;
+        if (!target){ return sha(DEFAULT_PW).then(function(hh){ return setHash(hh).then(function(){ return hh; }); }); }
+        return target;
+      }).then(function(target){
+        if (h === target){
+          current = target;
+          try { localStorage.setItem(LK, target); } catch(e){}
+          document.getElementById('opw').value = '';
+          open();
+        } else {
+          showErr('الباسورد غلط.');
+        }
+      });
+    }).catch(function(){ showErr('مش عارف أتأكد دلوقتي. جرب تاني.'); });
+  });
+  document.getElementById('opw').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') document.getElementById('ogo').click();
+  });
+
+  document.getElementById('ownerOut').addEventListener('click', function(){
+    try { localStorage.removeItem(LK); } catch(e){}
+    document.body.classList.add('locked');
+    document.getElementById('opw').value = '';
+    showErr('');
+  });
+
+  document.getElementById('pwToggle').addEventListener('click', function(){
+    var p = document.getElementById('pwPanel');
+    p.hidden = !p.hidden;
+    if (!p.hidden){ document.getElementById('pwCur').value = ''; document.getElementById('pwNew').value = ''; document.getElementById('pwErr').textContent = ''; document.getElementById('pwCur').focus(); }
+  });
+  document.getElementById('pwCancel').addEventListener('click', function(){
+    document.getElementById('pwPanel').hidden = true;
+  });
+  document.getElementById('pwSave').addEventListener('click', function(){
+    var cur = document.getElementById('pwCur').value || '';
+    var nw = document.getElementById('pwNew').value || '';
+    var err = document.getElementById('pwErr');
+    err.textContent = '';
+    if (!cur || !nw){ err.textContent = 'اكتب الباسورد الحالي والجديد.'; return; }
+    if (nw.length < 6){ err.textContent = 'الباسورد الجديد 6 حروف على الأقل.'; return; }
+    Promise.all([sha(cur), sha(nw), getHash()]).then(function(res){
+      var target = res[2] || current;
+      if (res[0] !== target){ err.textContent = 'الباسورد الحالي غلط.'; return; }
+      return setHash(res[1]).then(function(){
+        current = res[1];
+        try { localStorage.setItem(LK, res[1]); } catch(e){}
+        document.getElementById('pwPanel').hidden = true;
+      });
+    }).catch(function(){ err.textContent = 'مش عارف أحفظ دلوقتي. جرب تاني.'; });
+  });
+
+  boot();
 })();
 </script>
 </body>
