@@ -85,6 +85,12 @@ body:not(.locked) #gate{display:none}
 .repbar button{font-family:inherit;font-size:.8rem;font-weight:700;border:1px solid #cfe5da;background:#fff;color:var(--accent);border-radius:9px;padding:5px 10px;cursor:pointer}
 .syncdot{font-size:.75rem;color:var(--muted);white-space:nowrap}
 .syncdot.off{color:var(--warn)}
+
+/* drag to reorder */
+.stop.dragging{background:#eef6f2;box-shadow:0 8px 20px rgba(18,22,28,.16);border-radius:12px;position:relative;z-index:3}
+ol.stops.dragging{user-select:none;-webkit-user-select:none}
+.draghint{color:var(--muted);font-size:.8rem;margin:0}
+.reorderbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 2px 0}
 /* tabs (reps page only) */
 .tabs{display:flex;gap:8px;margin:12px 0 0}
 .tab{flex:1;font-family:inherit;font-size:.92rem;font-weight:700;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;white-space:nowrap}
@@ -190,6 +196,7 @@ ol.stops li+li{border-top:1px solid var(--line)}
       <button class="btn" id="planNew" type="button">يوم جديد</button>
     </div>
     <div id="planOut"></div>
+    <div class="reorderbar" id="reorderBar" hidden><span class="draghint">اضغط مطوّل على أي فرع وحرّكه لترتيب تاني.</span><button class="mini" id="planAuto" type="button" hidden>ترتيب تلقائي</button></div>
   </div>
 </div>
 <footer>اضغط على اسم الفرع لفتح موقعه في خرائط Google.</footer>
@@ -485,7 +492,7 @@ render();
     return (r % 1 === 0 ? String(r) : r.toFixed(1)) + ' كم';
   }
 
-  function planRoute(names, start, startMin){
+  function planRoute(names, start, startMin, manual){
     var stops = [], missing = [], nocoords = [];
     for (var i = 0; i < names.length; i++){
       var raw = names[i].trim();
@@ -502,6 +509,24 @@ render();
     for (var i2 = 0; i2 <= n; i2++){
       D.push([]);
       for (var j2 = 0; j2 <= n; j2++) D[i2].push(i2 === j2 ? 0 : legMinutes(pts[i2], pts[j2]));
+    }
+    if (manual && manual.length){
+      var mi = [], seen = {};
+      for (var q = 0; q < manual.length; q++){
+        for (var q2 = 0; q2 < stops.length; q2++){
+          if (!seen[q2] && stops[q2].b.n === manual[q]){ mi.push(q2); seen[q2] = 1; break; }
+        }
+      }
+      for (var q3 = 0; q3 < stops.length; q3++) if (!seen[q3]) mi.push(q3);
+      var outM = [], tM = startMin, curM = 0;
+      for (var kM = 0; kM < mi.length; kM++){
+        var siM = mi[kM], stM = stops[siM], tmM = legMinutes(pts[curM], stM);
+        var arrM = tM + tmM;
+        var lateM = (stM.ch && stM.ch.c !== null) ? (arrM + SERVICE - stM.ch.c) : -1;
+        outM.push({ b: stM.b, travel: tmM, arr: arrM, late: lateM > 0, km: legKm(pts[curM], stM), first: (kM === 0) });
+        tM = arrM + SERVICE; curM = siM + 1;
+      }
+      return { stops: outM, missing: missing, nocoords: nocoords, feasible: true };
     }
     function dl(s){ return (s.ch && s.ch.c !== null) ? s.ch.c : Infinity; }
     function evalOrder(order){
@@ -601,7 +626,7 @@ render();
 
   var STORE_PLAN = 'ft_plan_v1';
   function storeKey(){ return STORE_PLAN + (window.REP_KEY ? ':' + window.REP_KEY : ''); }
-  var state = { items: [], done: [], start: null };
+  var state = { items: [], done: [], start: null, manual: null };
   var planInput = document.getElementById('planNames');
   var startInput = document.getElementById('planStart');
 
@@ -614,7 +639,7 @@ render();
       var raw = localStorage.getItem(storeKey());
       if (!raw) return;
       var d = JSON.parse(raw);
-      if (d && d.items) state = { items: d.items || [], done: d.done || [], start: d.start || null };
+      if (d && d.items) state = { items: d.items || [], done: d.done || [], start: d.start || null, manual: d.manual || null };
       if (state.start && state.start.name) startInput.value = state.start.name;
       if (state.start && state.start.type === 'geo') document.getElementById('geoOk').hidden = false;
     } catch (e) {}
@@ -751,7 +776,7 @@ render();
     for (var d = 0; d < state.done.length; d++){
       for (var k = 0; k < state.items.length; k++) if (state.items[k].n === state.done[d]) doneItems.push(state.items[k]);
     }
-    var r = planRoute(remaining.map(function(it){ return it.n; }), start, startMin);
+    var r = planRoute(remaining.map(function(it){ return it.n; }), start, startMin, state.manual);
     if (r.stops.length){
       var sum = document.createElement('p'); sum.className = 'plansum';
       sum.textContent = 'فاضل ' + branchCount(r.stops.length) + ' · تخلص ' + hhmm(r.stops[r.stops.length - 1].arr);
@@ -829,13 +854,13 @@ render();
     get: function(){ return state; },
     find: function(n){ return findBranch(n); },
     set: function(s){
-      state = { items: (s && s.items) || [], done: (s && s.done) || [], start: (s && s.start) || null };
+      state = { items: (s && s.items) || [], done: (s && s.done) || [], start: (s && s.start) || null, manual: (s && s.manual) || null };
       if (state.start && state.start.name) startInput.value = state.start.name;
       if (state.start && state.start.type === 'geo') document.getElementById('geoOk').hidden = false;
       saveState(); renderChips(); renderPlan();
     },
     reload: function(){
-      state = { items: [], done: [], start: null };
+      state = { items: [], done: [], start: null, manual: null };
       startInput.value = '';
       document.getElementById('geoOk').hidden = true;
       loadState(); renderChips(); renderPlan();
@@ -1140,6 +1165,111 @@ render();
     if (qload().length && !confirm('فيه حاجات لسه بتتزامن. تسجل خروج برضه؟')) return;
     signOut();
   });
+
+  /* ---- long press to reorder ---- */
+  (function(){
+    var outEl = document.getElementById('planOut');
+    var bar = document.getElementById('reorderBar');
+    var autoBtn = document.getElementById('planAuto');
+    var li = null, ol = null, timer = null, dragging = false, startY = 0, startX = 0;
+
+    function showBar(){
+      var st = window.__plan ? window.__plan.get() : null;
+      var has = !!(st && st.items && st.items.length > 1);
+      if (bar) bar.hidden = !has;
+      if (autoBtn) autoBtn.hidden = !(st && st.manual && st.manual.length);
+    }
+    setInterval(showBar, 800);
+    showBar();
+
+    function block(e){ if (dragging) e.preventDefault(); }
+
+    function begin(){
+      if (!li || !ol) return;
+      dragging = true;
+      li.classList.add('dragging');
+      ol.classList.add('dragging');
+      ol.style.touchAction = 'none';
+      document.addEventListener('touchmove', block, {passive: false});
+      if (navigator.vibrate) { try { navigator.vibrate(15); } catch(e){} }
+    }
+
+    function moveTo(y){
+      if (!dragging || !li || !ol) return;
+      var kids = Array.prototype.filter.call(ol.children, function(c){ return c !== li; });
+      var ref = null;
+      for (var i = 0; i < kids.length; i++){
+        var r = kids[i].getBoundingClientRect();
+        if (y < r.top + r.height / 2){ ref = kids[i]; break; }
+      }
+      if (ref){ if (li.nextSibling !== ref) ol.insertBefore(li, ref); }
+      else if (ol.lastElementChild !== li) ol.appendChild(li);
+    }
+
+    function finish(){
+      if (timer){ clearTimeout(timer); timer = null; }
+      if (!dragging){ li = null; ol = null; return; }
+      dragging = false;
+      document.removeEventListener('touchmove', block, {passive: false});
+      var names = [];
+      if (ol){
+        ol.style.touchAction = '';
+        ol.classList.remove('dragging');
+        names = Array.prototype.map.call(ol.children, function(c){
+          var n = c.querySelector('.sn');
+          return n ? n.textContent : null;
+        }).filter(function(x){ return !!x; });
+      }
+      if (li) li.classList.remove('dragging');
+      var cur = window.__plan.get();
+      window.__plan.set({ items: cur.items, done: cur.done, start: cur.start, manual: names });
+      li = null; ol = null;
+      showBar();
+    }
+
+    outEl.addEventListener('pointerdown', function(e){
+      if (e.target.closest('button') || e.target.closest('a')) return;
+      var el = e.target.closest('li.stop');
+      if (!el) return;
+      var p = el.parentNode;
+      if (!p || !p.className || p.className.indexOf('stops') === -1) return;
+      if (p.parentNode && p.parentNode.className === 'donesec') return;
+      li = el; ol = p;
+      startY = e.clientY; startX = e.clientX;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(begin, 380);
+    });
+
+    document.addEventListener('pointermove', function(e){
+      if (!li) return;
+      var dy = Math.abs(e.clientY - startY), dx = Math.abs(e.clientX - startX);
+      if (!dragging){
+        if (dy > 10 || dx > 10){ if (timer){ clearTimeout(timer); timer = null; } li = null; ol = null; }
+        return;
+      }
+      e.preventDefault();
+      moveTo(e.clientY);
+    }, {passive: false});
+
+    document.addEventListener('pointerup', function(){
+      if (!li) return;
+      if (dragging) finish();
+      else { if (timer){ clearTimeout(timer); timer = null; } li = null; ol = null; }
+    });
+    document.addEventListener('pointercancel', function(){
+      if (timer){ clearTimeout(timer); timer = null; }
+      if (dragging) finish();
+      li = null; ol = null;
+    });
+
+    if (autoBtn){
+      autoBtn.addEventListener('click', function(){
+        var cur = window.__plan.get();
+        window.__plan.set({ items: cur.items, done: cur.done, start: cur.start, manual: null });
+        showBar();
+      });
+    }
+  })();
 
   /* ---- restore session ---- */
   try {
