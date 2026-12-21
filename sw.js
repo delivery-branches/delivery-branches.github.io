@@ -1,4 +1,4 @@
-var CACHE = 'ft-shell-v16';
+var CACHE = 'ft-shell-v17';
 var FILES = [
   './', './index.html', './reps.html',
   './manifest-user.webmanifest', './manifest-reps.webmanifest',

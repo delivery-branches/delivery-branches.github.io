@@ -234,6 +234,7 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
   }
   window.__authState = function(){ return {email: A.email, hasToken: !!A.tok, hasRefresh: !!A.rt}; };
   window.__auth = {signIn: authSignIn, signUp: authSignUp, state: function(){ return {email: A.email, hasToken: !!A.tok, hasRefresh: !!A.rt}; }, clear: authClear, update: authUpdatePw, token: authToken};
+  window.__AUTH = {A: A, load: authLoad, signIn: authSignIn, signUp: authSignUp, token: authToken, clear: authClear, update: authUpdatePw, adminEmail: ADMIN_EMAIL, dom: AUTHDOM};
   window.__fdFetch = function(url, opts){
     return Promise.all([token(), authToken()]).then(function(v){
       var t = v[0], a = v[1];
@@ -719,6 +720,9 @@ render();
   var CFG = {apiKey:'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8', projectId:'delivery-branches'};
   var ROOT = 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId + '/databases/(default)/documents/';
   var K = CFG.apiKey;
+  var A = window.__AUTH.A, authLoad = window.__AUTH.load, authSignIn = window.__AUTH.signIn,
+      authSignUp = window.__AUTH.signUp, authToken = window.__AUTH.token, authClear = window.__AUTH.clear,
+      authUpdatePw = window.__AUTH.update, ADMIN_EMAIL = window.__AUTH.adminEmail, AUTHDOM = window.__AUTH.dom;
   var NAMES = ['عبدالله (أبو حمدي)','عم هاني','هشام','بيتو','محمد علاء','أحمد ياسر','عبدالله راشد','الزوز','إسلام','محمد (المرج)','عبدالله عماد'];
 
   function enc(name){
