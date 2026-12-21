@@ -119,6 +119,61 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 </style>
 </head>
 <body class="locked">
+<script>
+/* App Check - prepared, OFF until the reCAPTCHA site key exists. */
+(function(){
+  var ENABLED = true;              /* flip to true after the key is registered */
+  var SITE_KEY = '6Le_T00uAAAAAPzf52kD2H-ydzoyysaPW4RXqlC_';                /* public reCAPTCHA v3 site key */
+  var APP = 'projects/delivery-branches/apps/1:585403519453:web:7f87a528a51aa65338a634';
+  var KEY = 'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8';
+  var tok = null, exp = 0, inflight = null;
+
+  function load(){
+    if (window.grecaptcha && window.grecaptcha.enterprise.execute) return Promise.resolve();
+    return new Promise(function(res, rej){
+      var s = document.createElement('script');
+      s.src = 'https://www.google.com/recaptcha/enterprise.js?render=' + encodeURIComponent(SITE_KEY);
+      s.async = true;
+      s.onload = function(){ res(); };
+      s.onerror = function(){ rej(new Error('recaptcha')); };
+      document.head.appendChild(s);
+    });
+  }
+  function token(){
+    if (!ENABLED || !SITE_KEY) return Promise.resolve(null);
+    if (tok && Date.now() < exp - 60000) return Promise.resolve(tok);
+    if (inflight) return inflight;
+    inflight = load()
+      .then(function(){ return new Promise(function(r){ window.grecaptcha.enterprise.ready(r); }); })
+      .then(function(){ return window.grecaptcha.execute(SITE_KEY, {action: 'firestore'}); })
+      .then(function(rc){
+        return fetch('https://firebaseappcheck.googleapis.com/v1/' + APP + ':exchangeRecaptchaEnterpriseToken?key=' + KEY, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({recaptchaEnterpriseToken: rc})
+        });
+      })
+      .then(function(r){ if (!r.ok) throw new Error('exchange ' + r.status); return r.json(); })
+      .then(function(j){
+        tok = j.appCheckToken;
+        var secs = parseInt(String(j.ttl || '1800s'), 10) || 1800;
+        exp = Date.now() + secs * 1000;
+        return tok;
+      })
+      .catch(function(){ tok = null; exp = 0; return null; })
+      .then(function(v){ inflight = null; return v; });
+    return inflight;
+  }
+  window.__fdFetch = function(url, opts){
+    return token().then(function(t){
+      opts = opts || {};
+      if (t) opts.headers = Object.assign({}, opts.headers || {}, {'X-Firebase-AppCheck': t});
+      return fetch(url, opts);
+    });
+  };
+  window.__appCheckState = function(){ return {enabled: ENABLED, hasKey: !!SITE_KEY, hasToken: !!tok}; };
+})();
+</script>
 <div id="ogate">
   <div class="card">
     <h2>الصفحة دي محتاجة باسورد</h2>
@@ -612,7 +667,7 @@ render();
     return undefined;
   }
   function listDocs(coll, qs){
-    return fetch(ROOT + coll + '?key=' + K + (qs ? '&' + qs : '')).then(function(r){
+    return window.__fdFetch(ROOT + coll + '?key=' + K + (qs ? '&' + qs : '')).then(function(r){
       if (!r.ok) throw new Error('list ' + r.status);
       return r.json();
     }).then(function(j){ return j.documents || []; });
@@ -620,7 +675,7 @@ render();
   function writeDoc(path, fields, mask){
     var url = ROOT + path + '?key=' + K;
     if (mask && mask.length) url += mask.map(function(m){ return '&updateMask.fieldPaths=' + encodeURIComponent(m); }).join('');
-    return fetch(url, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fields: fields})}).then(function(r){
+    return window.__fdFetch(url, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fields: fields})}).then(function(r){
       if (!r.ok) throw new Error('write ' + r.status);
       return r.json();
     });
@@ -1139,7 +1194,7 @@ render();
     });
   }
   function getHash(){
-    return fetch(ROOT + 'config/main?key=' + K).then(function(r){
+    return window.__fdFetch(ROOT + 'config/main?key=' + K).then(function(r){
       if (r.status === 404) return null;
       if (!r.ok) throw new Error('read ' + r.status);
       return r.json();
@@ -1150,7 +1205,7 @@ render();
   }
   function setHash(h){
     var body = {fields: {pwhash: {stringValue: h}, updatedAt: {timestampValue: new Date().toISOString()}}};
-    return fetch(ROOT + 'config/main?key=' + K + '&updateMask.fieldPaths=pwhash&updateMask.fieldPaths=updatedAt', {
+    return window.__fdFetch(ROOT + 'config/main?key=' + K + '&updateMask.fieldPaths=pwhash&updateMask.fieldPaths=updatedAt', {
       method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
     }).then(function(r){ if (!r.ok) throw new Error('write ' + r.status); return true; });
   }
