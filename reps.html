@@ -930,6 +930,10 @@ render();
     saveState(); renderChips(); renderPlan();
   }
 
+  var vGet = function(b){ return window.__V ? window.__V.get(b) : null; };
+  var vSet = function(b, v){ if (window.__V) window.__V.set(b, v); };
+  var nowHM = function(){ return window.__V ? window.__V.nowHM() : ''; };
+  var minsBetween = function(a, b){ return window.__V ? window.__V.minsBetween(a, b) : null; };
   function renderPlan(){
     var outEl = document.getElementById('planOut');
     outEl.textContent = '';
@@ -1293,13 +1297,14 @@ render();
     enqueue({t:'w', path: visitPath(b), mask:['rep','branch','date','in','out'],
       fields:{rep: S(REP), branch: S(b), date: S(attDate()), 'in': S(v.in || ''), out: S(v.out || '')}});
   }
-  function nowHM(){ var d = new Date(); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function nowHM(){ var d = new Date(), h = d.getHours(), m = d.getMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
   function minsBetween(a, b){
     if (!a || !b) return null;
     var pa = a.split(':'), pb = b.split(':');
     var m = (parseInt(pb[0],10)*60 + parseInt(pb[1],10)) - (parseInt(pa[0],10)*60 + parseInt(pa[1],10));
     return m > 0 ? m : null;
   }
+  window.__V = {get: vGet, set: vSet, nowHM: nowHM, minsBetween: minsBetween};
 
   /* ---- plan -> store ---- */
   var lastDone = null, applying = false, suppress = {};
