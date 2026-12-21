@@ -731,6 +731,10 @@ render();
     return 'r_' + btoa(bin).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
   }
   function repPath(n){ return 'reps/' + enc(n); }
+  function mapPath(n){ return 'repids/' + enc(n).toLowerCase(); }
+  function writeMap(n, active){
+    return writeDoc(mapPath(n), {rid: S(enc(n)), name: S(n), active: B(active)}, ['rid','name','active']).catch(function(){ return null; });
+  }
   function S(x){ return {stringValue: x}; }
   function B(x){ return {booleanValue: x}; }
   function TS(){ return {timestampValue: new Date().toISOString()}; }
@@ -1175,6 +1179,8 @@ render();
   function removeRep(r){
     if (!confirm('تحذف «' + r.name + '» من القائمة؟ سجل شغله القديم هيفضل محفوظ، ومش هيقدر يدخل تاني.')) return;
     writeDoc(repPath(r.name), {active: B(false), name: S(r.name)}, ['active', 'name']).then(function(){
+      return writeMap(r.name, false);
+    }).then(function(){
       r.active = false;
       render();
     }).catch(function(){ alert('مش عارف أحذف دلوقتي. جرب تاني.'); });
@@ -1204,6 +1210,8 @@ render();
       name: S(name), pin: S(pin), active: B(true), createdAt: TS(), updatedAt: TS()
     }, ['name', 'pin', 'active', 'createdAt', 'updatedAt']).then(function(){
       return authSignUp(adminEmail(name), pin + 'dp').catch(function(){ return null; });
+    }).then(function(){
+      return writeMap(name, true);
     }).then(function(){
       btn.disabled = false;
       document.getElementById('nName').value = '';
