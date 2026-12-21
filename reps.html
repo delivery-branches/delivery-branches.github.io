@@ -91,6 +91,9 @@ body:not(.locked) #gate{display:none}
 .repbar button{font-family:inherit;font-size:.8rem;font-weight:700;border:1px solid #cfe5da;background:#fff;color:var(--accent);border-radius:9px;padding:5px 10px;cursor:pointer}
 .syncdot{font-size:.75rem;color:var(--muted);white-space:nowrap}
 .syncdot.off{color:var(--warn)}
+.vrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px;font-size:.78rem;color:var(--muted)}
+.vrow .vt{font-weight:700;color:var(--ink)}
+.vrow .vo{color:var(--warn);font-weight:700}
 #acBar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;gap:10px;align-items:center;justify-content:center;padding:12px 14px;background:#7a2018;color:#fff;font-size:.9rem;box-shadow:0 -4px 14px rgba(0,0,0,.2)}
 #acBar button{background:#fff;color:#7a2018;border:0;border-radius:9px;padding:8px 14px;font-weight:700;font-size:.9rem;font-family:inherit}
 #acBar[hidden]{display:none}
@@ -1036,6 +1039,47 @@ render();
         })(panel, s.b.n);
         acts.appendChild(bYes); acts.appendChild(bNo); acts.appendChild(bMap);
         li.appendChild(acts);
+        (function(branchName){
+          var vrow = document.createElement('div'); vrow.className = 'vrow';
+          var bIn = document.createElement('button'); bIn.type = 'button'; bIn.className = 'mini'; bIn.textContent = 'دخلت الفرع';
+          var bOut = document.createElement('button'); bOut.type = 'button'; bOut.className = 'mini'; bOut.textContent = 'خرجت من الفرع';
+          var vtxt = document.createElement('span');
+          function paintV(){
+            var v = vGet(branchName);
+            if (!v || !v.in){
+              vtxt.textContent = '';
+              bIn.disabled = false; bOut.disabled = true;
+            } else if (!v.out){
+              vtxt.innerHTML = '';
+              var t1 = document.createElement('span'); t1.className = 'vt'; t1.textContent = 'داخل من ' + v.in;
+              vtxt.appendChild(t1);
+              bIn.disabled = true; bOut.disabled = false;
+            } else {
+              var mm = minsBetween(v.in, v.out);
+              vtxt.innerHTML = '';
+              var t2 = document.createElement('span'); t2.className = 'vt';
+              t2.textContent = v.in + ' ← ' + v.out + (mm ? ' · قعدت ' + mm + ' دقيقة' : '');
+              vtxt.appendChild(t2);
+              bIn.disabled = false; bOut.disabled = true;
+            }
+          }
+          bIn.addEventListener('click', function(){
+            var v = vGet(branchName) || {};
+            if (v.in && !v.out) return;
+            var nv = {in: nowHM(), out: ''};
+            vSet(branchName, nv); paintV();
+          });
+          bOut.addEventListener('click', function(){
+            var v = vGet(branchName);
+            if (!v || !v.in || v.out) return;
+            var nv = {in: v.in, out: nowHM()};
+            if (nv.out === nv.in) return;
+            vSet(branchName, nv); paintV();
+          });
+          vrow.appendChild(bIn); vrow.appendChild(bOut); vrow.appendChild(vtxt);
+          paintV();
+          li.appendChild(vrow);
+        })(s.b.n);
         li.appendChild(panel);
         ol.appendChild(li);
       }
@@ -1236,6 +1280,26 @@ render();
     flush();
   }
   window.addEventListener('online', function(){ flush(); });
+
+  /* ---- per-branch check in / check out ---- */
+  var VK = 'ft_visits_v1';
+  function vload(){ try { return JSON.parse(localStorage.getItem(VK) || '{}'); } catch(e){ return {}; } }
+  function vsave(o){ try { localStorage.setItem(VK, JSON.stringify(o)); } catch(e){} }
+  function vKey(b){ return attDate() + '|' + b; }
+  function vGet(b){ var v = vload()[vKey(b)]; return v || null; }
+  function visitPath(b){ return 'visits/v_' + enc(REP) + '_' + enc(b) + '_' + attDate(); }
+  function vSet(b, v){
+    var o = vload(); o[vKey(b)] = v; vsave(o);
+    enqueue({t:'w', path: visitPath(b), mask:['rep','branch','date','in','out'],
+      fields:{rep: S(REP), branch: S(b), date: S(attDate()), 'in': S(v.in || ''), out: S(v.out || '')}});
+  }
+  function nowHM(){ var d = new Date(); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function minsBetween(a, b){
+    if (!a || !b) return null;
+    var pa = a.split(':'), pb = b.split(':');
+    var m = (parseInt(pb[0],10)*60 + parseInt(pb[1],10)) - (parseInt(pa[0],10)*60 + parseInt(pa[1],10));
+    return m > 0 ? m : null;
+  }
 
   /* ---- plan -> store ---- */
   var lastDone = null, applying = false, suppress = {};
