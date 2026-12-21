@@ -779,6 +779,12 @@ render();
     var dd = Math.floor(h / 24);
     return 'من ' + dd + ' يوم';
   }
+  function visitMins(a, b){
+    if (!a || !b) return null;
+    var pa = String(a).split(':'), pb = String(b).split(':');
+    var m = (parseInt(pb[0],10)*60 + parseInt(pb[1],10)) - (parseInt(pa[0],10)*60 + parseInt(pa[1],10));
+    return m > 0 ? m : null;
+  }
   function sameDay(iso, d){
     if (!iso) return false;
     var t = new Date(iso);
@@ -874,6 +880,26 @@ render();
         li.appendChild(ul2);
       }
 
+      var myVisits = VISITS.filter(function(v){ return v.rep === r.name && v.date === todayStr(); });
+      if (myVisits.length){
+        var uv = document.createElement('ul'); uv.className = 'rp-list2';
+        myVisits.forEach(function(v){
+          var li2 = document.createElement('li');
+          var bn2 = document.createElement('span'); bn2.className = 'bn'; bn2.textContent = v.branch;
+          var vt = document.createElement('span'); vt.className = 'st';
+          if (v['in'] && v.out){
+            var mm = visitMins(v['in'], v.out);
+            vt.textContent = v['in'] + ' ← ' + v.out + (mm ? ' · ' + mm + ' دقيقة' : '');
+          } else if (v['in']){
+            vt.className = 'st part';
+            vt.textContent = 'داخل من ' + v['in'] + ' — من غير خروج';
+          } else { vt.textContent = ''; }
+          li2.appendChild(bn2); li2.appendChild(vt);
+          uv.appendChild(li2);
+        });
+        li.appendChild(uv);
+      }
+
       var todayA = (r.att || []).filter(function(a){ return a.date === todayStr(); })[0];
       var at = document.createElement('div');
       at.className = 'rp-meta';
@@ -938,7 +964,8 @@ render();
     Promise.all([
       listDocs('reps', 'pageSize=300'),
       listDocs('events', 'pageSize=800&orderBy=ts%20desc').catch(function(){ return []; }),
-      listDocs('attendance', 'pageSize=800').catch(function(){ return []; })
+      listDocs('attendance', 'pageSize=800').catch(function(){ return []; }),
+      listDocs('visits', 'pageSize=800').catch(function(){ return []; })
     ]).then(function(res){
       REPS = res[0].map(function(d){
         var f = d.fields || {};
@@ -951,6 +978,10 @@ render();
           lat: val(f.lat), lo: val(f.lo), locAt: val(f.locAt),
           updatedAt: val(f.updatedAt) || val(f.createdAt)
         };
+      });
+      VISITS = (res[3] || []).map(function(d){
+        var f = d.fields || {};
+        return { rep: val(f.rep) || '', branch: val(f.branch) || '', date: val(f.date) || '', in: val(f['in']) || '', out: val(f.out) || '' };
       });
       var byRep = {};
       EVENTS = res[1].map(function(d){
