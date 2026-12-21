@@ -204,10 +204,83 @@ ol.stops li+li{border-top:1px solid var(--line)}
       .then(function(v){ inflight = null; return v; });
     return inflight;
   }
+
+  /* ---- Firebase Auth (real accounts, one per rep) ---- */
+  var AUTHK = 'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8';
+  var AUTHDOM = 'reps.delivery-branches.app';
+  var ADMIN_EMAIL = 'owner-7f3a91@' + AUTHDOM;
+  var A = {tok: null, exp: 0, rt: null, email: null};
+  function authSave(){ try { localStorage.setItem('ft_auth_v1', JSON.stringify({rt: A.rt, email: A.email})); } catch(e){} }
+  function authLoad(){ try { var j = JSON.parse(localStorage.getItem('ft_auth_v1') || 'null'); if (j && j.rt){ A.rt = j.rt; A.email = j.email; } } catch(e){} }
+  function authSet(j){
+    A.tok = j.idToken; A.exp = Date.now() + (parseInt(j.expiresIn, 10) || 3600) * 1000;
+    A.rt = j.refreshToken || A.rt; A.email = j.email || A.email; authSave();
+  }
+  function authClear(){ A.tok = null; A.exp = 0; A.rt = null; A.email = null; try { localStorage.removeItem('ft_auth_v1'); } catch(e){} }
+  function authSignIn(email, pw){
+    return fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + AUTHK, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: email, password: pw, returnSecureToken: true})
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (!r.ok || !j.idToken){ var e = new Error((j.error && j.error.message) || ('auth ' + r.status)); e.code = (j.error && j.error.message) || ''; throw e; }
+        authSet(j); return j;
+      });
+    });
+  }
+  function authSignUp(email, pw){
+    return fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + AUTHK, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: email, password: pw, returnSecureToken: true})
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (r.ok && j.idToken) return j;
+        var m = (j.error && j.error.message) || ('signup ' + r.status);
+        if (m === 'EMAIL_EXISTS') return null;
+        throw new Error(m);
+      });
+    });
+  }
+  function authRefresh(){
+    if (!A.rt) return Promise.reject(new Error('no-session'));
+    return fetch('https://securetoken.googleapis.com/v1/token?key=' + AUTHK, {
+      method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(A.rt)
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (!r.ok || !j.id_token){ authClear(); throw new Error('refresh'); }
+        A.tok = j.id_token; A.exp = Date.now() + (parseInt(j.expires_in, 10) || 3600) * 1000;
+        A.rt = j.refresh_token || A.rt; authSave(); return A.tok;
+      });
+    });
+  }
+  function authToken(){
+    if (A.tok && Date.now() < A.exp - 60000) return Promise.resolve(A.tok);
+    if (A.rt) return authRefresh().catch(function(){ return null; });
+    return Promise.resolve(null);
+  }
+  function authUpdatePw(newPw){
+    return authToken().then(function(t){
+      return fetch('https://identitytoolkit.googleapis.com/v1/accounts:update?key=' + AUTHK, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({idToken: t, password: newPw, returnSecureToken: true})
+      });
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (!j.idToken){ var e = new Error((j.error && j.error.message) || 'update'); throw e; }
+        authSet(j); return true;
+      });
+    });
+  }
+  window.__authState = function(){ return {email: A.email, hasToken: !!A.tok, hasRefresh: !!A.rt}; };
   window.__fdFetch = function(url, opts){
-    return token().then(function(t){
+    return Promise.all([token(), authToken()]).then(function(v){
+      var t = v[0], a = v[1];
       opts = opts || {};
-      if (t) opts.headers = Object.assign({}, opts.headers || {}, {'X-Firebase-AppCheck': t});
+      var h = Object.assign({}, opts.headers || {});
+      if (t) h['X-Firebase-AppCheck'] = t;
+      if (a) h['Authorization'] = 'Bearer ' + a;
+      opts.headers = h;
       return fetch(url, opts);
     });
   };
@@ -1392,29 +1465,24 @@ render();
     if (!/^[0-9]{2,6}$/.test(pin)){ gateMsg('الPIN من رقمين لـ6 أرقام.'); return; }
     btn.disabled = true;
     btn.textContent = 'بنتأكد…';
-    readDoc(repPath(name)).then(function(doc){
+    authSignIn(enc(name).toLowerCase() + '@' + AUTHDOM, pin + 'dp').then(function(){
       btn.disabled = false;
       btn.textContent = 'دخول';
-      if (!doc || !doc.fields){
-        gateMsg('الاسم ده لسه مش متسجل عند المسؤول. اطلب منه يضيفك.');
-        return;
-      }
-      var f = doc.fields;
-      if (f.active && f.active.booleanValue === false){
-        gateMsg('الاسم ده متوقف. كلم المسؤول.');
-        return;
-      }
-      var real = (f.pin && f.pin.stringValue) || '';
-      if (!real){ gateMsg('مفيش PIN متسجل للاسم ده. كلم المسؤول.'); return; }
-      if (real !== pin){ gateMsg('الPIN غلط.'); return; }
       cachePin(name, pin);
       enter(name, pin);
-    }).catch(function(){
+    }).catch(function(e){
       btn.disabled = false;
       btn.textContent = 'دخول';
-      var c = cachedPin(name);
-      if (c && c === pin){ enter(name, pin); return; }
-      gateMsg('مفيش نت ومفيش PIN محفوظ على الجهاز للاسم ده. جرب لما النت يرجع.');
+      var m = String((e && e.code) || (e && e.message) || '');
+      if (/EMAIL_NOT_FOUND|INVALID_LOGIN|INVALID_PASSWORD|INVALID_EMAIL/.test(m)){
+        gateMsg('الاسم أو الرقم مش مظبوط. كلم المسؤول.');
+      } else if (/TOO_MANY_ATTEMPTS/.test(m)){
+        gateMsg('محاولات كتير. استنى شوية وجرب تاني.');
+      } else {
+        var c = cachedPin(name);
+        if (c && c === pin){ enter(name, pin); return; }
+        gateMsg('مفيش نت. جرب تاني لما الشبكة ترجع.');
+      }
     });
   });
 
@@ -1423,6 +1491,7 @@ render();
   });
 
   document.getElementById('repOut').addEventListener('click', function(){
+    authClear();
     if (qload().length && !confirm('فيه حاجات لسه بتتزامن. تسجل خروج برضه؟')) return;
     signOut();
   });
@@ -1538,9 +1607,10 @@ render();
   })();
 
   /* ---- restore session ---- */
+  authLoad();
   try {
     var saved = JSON.parse(localStorage.getItem('ft_rep_v1') || 'null');
-    if (saved && saved.n){ enter(saved.n, saved.pin); }
+    if (saved && saved.n){ authToken().then(function(t){ if (t) enter(saved.n, saved.pin); }); }
   } catch(e){}
   flush();
 })();

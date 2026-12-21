@@ -164,10 +164,83 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
       .then(function(v){ inflight = null; return v; });
     return inflight;
   }
+
+  /* ---- Firebase Auth (real accounts, one per rep) ---- */
+  var AUTHK = 'AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8';
+  var AUTHDOM = 'reps.delivery-branches.app';
+  var ADMIN_EMAIL = 'owner-7f3a91@' + AUTHDOM;
+  var A = {tok: null, exp: 0, rt: null, email: null};
+  function authSave(){ try { localStorage.setItem('ft_auth_v1', JSON.stringify({rt: A.rt, email: A.email})); } catch(e){} }
+  function authLoad(){ try { var j = JSON.parse(localStorage.getItem('ft_auth_v1') || 'null'); if (j && j.rt){ A.rt = j.rt; A.email = j.email; } } catch(e){} }
+  function authSet(j){
+    A.tok = j.idToken; A.exp = Date.now() + (parseInt(j.expiresIn, 10) || 3600) * 1000;
+    A.rt = j.refreshToken || A.rt; A.email = j.email || A.email; authSave();
+  }
+  function authClear(){ A.tok = null; A.exp = 0; A.rt = null; A.email = null; try { localStorage.removeItem('ft_auth_v1'); } catch(e){} }
+  function authSignIn(email, pw){
+    return fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + AUTHK, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: email, password: pw, returnSecureToken: true})
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (!r.ok || !j.idToken){ var e = new Error((j.error && j.error.message) || ('auth ' + r.status)); e.code = (j.error && j.error.message) || ''; throw e; }
+        authSet(j); return j;
+      });
+    });
+  }
+  function authSignUp(email, pw){
+    return fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + AUTHK, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: email, password: pw, returnSecureToken: true})
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (r.ok && j.idToken) return j;
+        var m = (j.error && j.error.message) || ('signup ' + r.status);
+        if (m === 'EMAIL_EXISTS') return null;
+        throw new Error(m);
+      });
+    });
+  }
+  function authRefresh(){
+    if (!A.rt) return Promise.reject(new Error('no-session'));
+    return fetch('https://securetoken.googleapis.com/v1/token?key=' + AUTHK, {
+      method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(A.rt)
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (!r.ok || !j.id_token){ authClear(); throw new Error('refresh'); }
+        A.tok = j.id_token; A.exp = Date.now() + (parseInt(j.expires_in, 10) || 3600) * 1000;
+        A.rt = j.refresh_token || A.rt; authSave(); return A.tok;
+      });
+    });
+  }
+  function authToken(){
+    if (A.tok && Date.now() < A.exp - 60000) return Promise.resolve(A.tok);
+    if (A.rt) return authRefresh().catch(function(){ return null; });
+    return Promise.resolve(null);
+  }
+  function authUpdatePw(newPw){
+    return authToken().then(function(t){
+      return fetch('https://identitytoolkit.googleapis.com/v1/accounts:update?key=' + AUTHK, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({idToken: t, password: newPw, returnSecureToken: true})
+      });
+    }).then(function(r){
+      return r.json().then(function(j){
+        if (!j.idToken){ var e = new Error((j.error && j.error.message) || 'update'); throw e; }
+        authSet(j); return true;
+      });
+    });
+  }
+  window.__authState = function(){ return {email: A.email, hasToken: !!A.tok, hasRefresh: !!A.rt}; };
   window.__fdFetch = function(url, opts){
-    return token().then(function(t){
+    return Promise.all([token(), authToken()]).then(function(v){
+      var t = v[0], a = v[1];
       opts = opts || {};
-      if (t) opts.headers = Object.assign({}, opts.headers || {}, {'X-Firebase-AppCheck': t});
+      var h = Object.assign({}, opts.headers || {});
+      if (t) h['X-Firebase-AppCheck'] = t;
+      if (a) h['Authorization'] = 'Bearer ' + a;
+      opts.headers = h;
       return fetch(url, opts);
     });
   };
@@ -1078,10 +1151,20 @@ render();
     if (v === null) return;
     v = (v || '').trim();
     if (!/^[0-9]{2,6}$/.test(v)){ alert('الPIN من رقمين لـ6 أرقام.'); return; }
-    writeDoc(repPath(r.name), {pin: S(v), name: S(r.name)}, ['pin', 'name']).then(function(){
+    var email = adminEmail(r.name);
+    authSignIn(email, String(r.pin) + 'dp').then(function(){
+      return authUpdatePw(v + 'dp');
+    }).then(function(){
+      return adminSignBack();
+    }).then(function(){
+      return writeDoc(repPath(r.name), {pin: S(v), name: S(r.name)}, ['pin', 'name']);
+    }).then(function(){
       r.pin = v;
       render();
-    }).catch(function(){ alert('مش عارف أحفظ دلوقتي. جرب تاني.'); });
+    }).catch(function(){
+      adminSignBack();
+      alert('مش عارف أغيّر الرقم دلوقتي. جرب تاني.');
+    });
   }
 
   function removeRep(r){
@@ -1115,6 +1198,8 @@ render();
     writeDoc(repPath(name), {
       name: S(name), pin: S(pin), active: B(true), createdAt: TS(), updatedAt: TS()
     }, ['name', 'pin', 'active', 'createdAt', 'updatedAt']).then(function(){
+      return authSignUp(adminEmail(name), pin + 'dp').catch(function(){ return null; });
+    }).then(function(){
       btn.disabled = false;
       document.getElementById('nName').value = '';
       document.getElementById('nPin').value = '';
@@ -1186,6 +1271,10 @@ render();
   var LK = 'ft_owner_v1';
   var DEFAULT_PW = 'iconic2026';
   var current = null;
+  var ADMIN_H = null;
+  try { ADMIN_H = localStorage.getItem('ft_admin_h_v1'); } catch(e){}
+  function adminSignBack(){ if (!ADMIN_H) return Promise.resolve(null); return authSignIn(ADMIN_EMAIL, ADMIN_H).catch(function(){ return null; }); }
+  function adminEmail(name){ return enc(name).toLowerCase() + '@' + AUTHDOM; }
 
   function sha(txt){
     var bytes = new TextEncoder().encode('ft:' + txt);
@@ -1215,43 +1304,34 @@ render();
   function showErr(t){ document.getElementById('oerr').textContent = t || ''; }
 
   function boot(){
-    var cached = null;
-    try { cached = localStorage.getItem(LK); } catch(e){}
-    getHash().then(function(h){
-      if (!h){
-        return sha(DEFAULT_PW).then(function(hh){ return setHash(hh).then(function(){ return hh; }); });
-      }
-      return h;
-    }).then(function(h){
-      current = h;
-      if (cached && cached === h){ open(); }
+    authLoad();
+    authToken().then(function(t){
+      if (t && A.email === ADMIN_EMAIL){ open(); }
       else { showErr(''); }
-    }).catch(function(){
-      if (cached){ current = cached; open(); }
-      else showErr('محتاج نت أول مرة عشان تتأكد من الباسورد.');
-    });
+    }).catch(function(){ showErr(''); });
   }
 
   document.getElementById('ogo').addEventListener('click', function(){
+    var btn = this;
     var v = document.getElementById('opw').value || '';
     if (!v){ showErr('اكتب الباسورد.'); return; }
     showErr('');
+    btn.disabled = true;
     sha(v).then(function(h){
-      return getHash().then(function(real){
-        var target = real || current;
-        if (!target){ return sha(DEFAULT_PW).then(function(hh){ return setHash(hh).then(function(){ return hh; }); }); }
-        return target;
-      }).then(function(target){
-        if (h === target){
-          current = target;
-          try { localStorage.setItem(LK, target); } catch(e){}
-          document.getElementById('opw').value = '';
-          open();
-        } else {
-          showErr('الباسورد غلط.');
-        }
-      });
-    }).catch(function(){ showErr('مش عارف أتأكد دلوقتي. جرب تاني.'); });
+      ADMIN_H = h;
+      try { localStorage.setItem('ft_admin_h_v1', h); } catch(e){}
+      return authSignIn(ADMIN_EMAIL, h);
+    }).then(function(){
+      btn.disabled = false;
+      document.getElementById('opw').value = '';
+      open();
+    }).catch(function(e){
+      btn.disabled = false;
+      var m = String((e && e.code) || '');
+      if (/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)) showErr('الباسورد غلط.');
+      else if (/TOO_MANY_ATTEMPTS/.test(m)) showErr('محاولات كتير. استنى شوية وجرب تاني.');
+      else showErr('مش عارف أتأكد دلوقتي. جرب تاني.');
+    });
   });
   document.getElementById('opw').addEventListener('keydown', function(e){
     if (e.key === 'Enter') document.getElementById('ogo').click();
@@ -1259,6 +1339,7 @@ render();
 
   document.getElementById('ownerOut').addEventListener('click', function(){
     try { localStorage.removeItem(LK); } catch(e){}
+    authClear();
     document.body.classList.add('locked');
     document.getElementById('opw').value = '';
     showErr('');
@@ -1279,15 +1360,19 @@ render();
     err.textContent = '';
     if (!cur || !nw){ err.textContent = 'اكتب الباسورد الحالي والجديد.'; return; }
     if (nw.length < 6){ err.textContent = 'الباسورد الجديد 6 حروف على الأقل.'; return; }
-    Promise.all([sha(cur), sha(nw), getHash()]).then(function(res){
-      var target = res[2] || current;
-      if (res[0] !== target){ err.textContent = 'الباسورد الحالي غلط.'; return; }
-      return setHash(res[1]).then(function(){
-        current = res[1];
-        try { localStorage.setItem(LK, res[1]); } catch(e){}
+    Promise.all([sha(cur), sha(nw)]).then(function(res){
+      return authSignIn(ADMIN_EMAIL, res[0]).then(function(){
+        ADMIN_H = res[1];
+        try { localStorage.setItem('ft_admin_h_v1', res[1]); } catch(e){}
+        return authUpdatePw(res[1]);
+      }).then(function(){
         document.getElementById('pwPanel').hidden = true;
       });
-    }).catch(function(){ err.textContent = 'مش عارف أحفظ دلوقتي. جرب تاني.'; });
+    }).catch(function(e){
+      var m = String((e && e.code) || '');
+      if (/INVALID_LOGIN|INVALID_PASSWORD/.test(m)){ err.textContent = 'الباسورد الحالي غلط.'; return; }
+      err.textContent = 'مش عارف أحفظ دلوقتي. جرب تاني.';
+    });
   });
 
   boot();
