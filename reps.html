@@ -273,6 +273,7 @@ ol.stops li+li{border-top:1px solid var(--line)}
     });
   }
   window.__authState = function(){ return {email: A.email, hasToken: !!A.tok, hasRefresh: !!A.rt}; };
+  window.__auth = {signIn: authSignIn, signUp: authSignUp, state: function(){ return {email: A.email, hasToken: !!A.tok, hasRefresh: !!A.rt}; }, clear: authClear, update: authUpdatePw, token: authToken};
   window.__fdFetch = function(url, opts){
     return Promise.all([token(), authToken()]).then(function(v){
       var t = v[0], a = v[1];
