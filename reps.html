@@ -182,7 +182,7 @@ ol.stops li+li{border-top:1px solid var(--line)}
     if (inflight) return inflight;
     inflight = load()
       .then(function(){ return new Promise(function(r){ window.grecaptcha.enterprise.ready(r); }); })
-      .then(function(){ return window.grecaptcha.execute(SITE_KEY, {action: 'firestore'}); })
+      .then(function(){ return window.grecaptcha.enterprise.execute(SITE_KEY, {action: 'firestore'}); })
       .then(function(rc){
         return fetch('https://firebaseappcheck.googleapis.com/v1/' + APP + ':exchangeRecaptchaEnterpriseToken?key=' + KEY, {
           method: 'POST',
@@ -192,7 +192,7 @@ ol.stops li+li{border-top:1px solid var(--line)}
       })
       .then(function(r){ if (!r.ok) throw new Error('exchange ' + r.status); return r.json(); })
       .then(function(j){
-        tok = j.appCheckToken;
+        tok = j.token || j.appCheckToken;
         var secs = parseInt(String(j.ttl || '1800s'), 10) || 1800;
         exp = Date.now() + secs * 1000;
         return tok;
