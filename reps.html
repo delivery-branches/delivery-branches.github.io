@@ -91,6 +91,9 @@ body:not(.locked) #gate{display:none}
 .repbar button{font-family:inherit;font-size:.8rem;font-weight:700;border:1px solid #cfe5da;background:#fff;color:var(--accent);border-radius:9px;padding:5px 10px;cursor:pointer}
 .syncdot{font-size:.75rem;color:var(--muted);white-space:nowrap}
 .syncdot.off{color:var(--warn)}
+#acBar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;gap:10px;align-items:center;justify-content:center;padding:12px 14px;background:#7a2018;color:#fff;font-size:.9rem;box-shadow:0 -4px 14px rgba(0,0,0,.2)}
+#acBar button{background:#fff;color:#7a2018;border:0;border-radius:9px;padding:8px 14px;font-weight:700;font-size:.9rem;font-family:inherit}
+#acBar[hidden]{display:none}
 .att{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 0;padding:9px 12px;background:#fff;border:1px solid var(--line);border-radius:11px;font-size:.86rem}
 .att .stt{font-weight:700}
 .att .bs{display:flex;gap:6px;flex:0 0 auto}
@@ -236,6 +239,7 @@ ol.stops li+li{border-top:1px solid var(--line)}
   <div class="topbar">
     <h1>فروع التسليم</h1>
   </div>
+<div id="acBar" hidden><span id="acMsg">مش قادر أوصل للسيرفر. شغلك محفوظ على الموبايل — اضغط تحديث عشان يترفع.</span><button id="acGo" type="button">تحديث</button></div>
   <div class="repbar" id="repBar" hidden><span>انت داخل باسم <b id="repWho"></b></span><span class="r"><span class="syncdot" id="syncDot"></span><button id="repOut" type="button">تسجيل خروج</button></span></div>
 <div class="att" id="attBar" hidden>
   <span class="stt" id="attStatus">لسه ما سجلتش النهاردة</span>
@@ -1117,7 +1121,15 @@ render();
     d.textContent = txt;
     d.className = 'syncdot' + (ok ? '' : ' off');
   }
-  var flushing = false;
+  var flushing = false, acFails = 0;
+  function acShow(m){
+    var b = document.getElementById('acBar');
+    if (!b) return;
+    if (m) document.getElementById('acMsg').textContent = m;
+    b.hidden = false;
+  }
+  function acHide(){ var b = document.getElementById('acBar'); if (b) b.hidden = true; }
+  (function(){ var g = document.getElementById('acGo'); if (g) g.addEventListener('click', function(){ location.reload(); }); })();
   function flush(){
     if (flushing) return;
     var q = qload();
@@ -1128,11 +1140,16 @@ render();
     p.then(function(){
       var cur = qload(); cur.shift(); qsave(cur);
       flushing = false;
+      acFails = 0; acHide();
       dot(true, 'متزامن ✓');
       if (cur.length) setTimeout(flush, 40);
-    }).catch(function(){
+    }).catch(function(e){
       flushing = false;
       dot(false, 'مش متزامن — هيحاول تاني');
+      acFails++;
+      var msg = String((e && e.message) || '');
+      if (/40[13]/.test(msg)) acShow('الصفحة محتاجة تحديث عشان تكمّل. شغلك محفوظ على الموبايل.');
+      else if (acFails >= 4) acShow();
       setTimeout(flush, 15000);
     });
   }
