@@ -428,6 +428,19 @@ var STORE = 'ft_branches_edits_v1';
 var BRANCHES = BASE.slice();
 var shown = BATCH;
 
+window.__setBranchList = function(list){
+  if (!Array.isArray(list) || !list.length) return false;
+  var out = [];
+  for (var i = 0; i < list.length; i++){
+    var b = list[i];
+    if (!b || !b.n || b.la === undefined || b.lo === undefined) return false;
+    out.push({ n: String(b.n), la: String(b.la), lo: String(b.lo) });
+  }
+  BRANCHES = out;
+  computeDups(); render();
+  return true;
+};
+
 computeDups();
 
 
@@ -1462,6 +1475,7 @@ render();
     pullPlan();
     loadAtt();
     flush();
+    loadPublishedBranches();
   }
 
   function signOut(){
@@ -1475,6 +1489,22 @@ render();
     if (window.__plan) window.__plan.reload();
     ATT.inTs = null; ATT.outTs = null; renderAtt();
   }
+
+  function loadPublishedBranches(){
+    var url = 'https://firestore.googleapis.com/v1/projects/delivery-branches/databases/(default)/documents/config/branches?key=' + CFG.apiKey;
+    return window.__fdFetch(url).then(function(r){
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('pub ' + r.status);
+      return r.json();
+    }).then(function(d){
+      var js = d && d.fields && d.fields.json && d.fields.json.stringValue;
+      if (!js) return;
+      var list = JSON.parse(js);
+      if (window.__setBranchList) window.__setBranchList(list);
+    }).catch(function(){});
+  }
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden && REP) loadPublishedBranches(); });
+  setInterval(function(){ if (REP && !document.hidden) loadPublishedBranches(); }, 300000);
 
   function pullPlan(){
     if (!REP) return;

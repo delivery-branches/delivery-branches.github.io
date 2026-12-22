@@ -301,6 +301,7 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
 
 <div class="addrow" id="addrow" hidden>
   <button class="btn primary" id="addBtn" type="button">+ إضافة فرع جديد</button>
+  <button class="btn primary" id="publish" type="button">حفظ ونشر</button>
   <button class="btn" id="downloadEdits" type="button">تنزيل ملف</button>
 </div>
 
@@ -509,6 +510,34 @@ function loadBranchMeta(){
     BRANCHES.forEach(function(b){ if (map[b.n]) b.s = map[b.n]; });
     computeDups(); render();
   }).catch(function(){});
+}
+function setBranchList(list){
+  if (!Array.isArray(list) || !list.length) return false;
+  var out = [];
+  for (var i = 0; i < list.length; i++){
+    var b = list[i];
+    if (!b || !b.n || b.la === undefined || b.lo === undefined) return false;
+    out.push({ n: String(b.n), la: String(b.la), lo: String(b.lo) });
+  }
+  BASE = out;
+  if (!hasEdits()) BRANCHES = BASE.slice();
+  computeDups(); render();
+  return true;
+}
+window.__setBranchList = setBranchList;
+
+function publishBranches(list){
+  var url = 'https://firestore.googleapis.com/v1/projects/delivery-branches/databases/(default)/documents/config/branches?key=AIzaSyAUINh7SfJH5r6ZvC0ZvcLmSmjyCSa7VQ8'
+    + '&updateMask.fieldPaths=json&updateMask.fieldPaths=count&updateMask.fieldPaths=updatedAt';
+  var body = { fields: {
+    json: { stringValue: JSON.stringify(list) },
+    count: { integerValue: String(list.length) },
+    updatedAt: { timestampValue: new Date().toISOString() }
+  } };
+  return window.__fdFetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function(r){
+    if (!r.ok) throw new Error('write ' + r.status);
+    return true;
+  });
 }
 window.__loadMeta = loadBranchMeta;
 
@@ -732,6 +761,24 @@ document.getElementById('downloadEdits').addEventListener('click', function(){
     setTimeout(function(){ if (a.parentNode) a.parentNode.removeChild(a); URL.revokeObjectURL(url); }, 1500);
     noteEl.hidden = false; noteEl.textContent = 'نزل ملف branches-edited.json — ابعته هنا كملف.';
   } catch (e) { alert('مش قادر أنزل الملف على الجهاز ده.'); }
+});
+
+document.getElementById('publish').addEventListener('click', function(){
+  var btn = this, noteEl = document.getElementById('copyNote');
+  if (!confirm('هتنشر القائمة الحالية لكل المناديب على السيرفر. متأكد؟')) return;
+  var list = BRANCHES.map(function(b){ return { n: b.n, la: String(b.la), lo: String(b.lo) }; });
+  btn.disabled = true; btn.textContent = 'بيحفظ…';
+  publishBranches(list).then(function(){
+    try { localStorage.removeItem(STORE); } catch (e) {}
+    BASE = list; BRANCHES = list.slice();
+    updateBanner(); computeDups(); render();
+    noteEl.hidden = false; noteEl.textContent = 'اتنشر ✓ — القائمة بقت على السيرفر وصفحة المناديب هتاخدها.';
+    btn.textContent = 'اتنشر ✓';
+    setTimeout(function(){ btn.textContent = 'حفظ ونشر'; btn.disabled = false; }, 2500);
+  }).catch(function(e){
+    btn.disabled = false; btn.textContent = 'حفظ ونشر';
+    alert('مش قادر أنشر دلوقتي: ' + String((e && e.message) || e));
+  });
 });
 
 document.getElementById('revert').addEventListener('click', function(){
@@ -1495,9 +1542,25 @@ render();
       method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
     }).then(function(r){ if (!r.ok) throw new Error('write ' + r.status); return true; });
   }
+  function loadPublished(){
+    var url = 'https://firestore.googleapis.com/v1/projects/delivery-branches/databases/(default)/documents/config/branches?key=' + K;
+    return window.__fdFetch(url).then(function(r){
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('pub ' + r.status);
+      return r.json();
+    }).then(function(d){
+      var js = d && d.fields && d.fields.json && d.fields.json.stringValue;
+      if (!js) return;
+      var list = JSON.parse(js);
+      if (window.__setBranchList) window.__setBranchList(list);
+    }).catch(function(){});
+  }
+  window.__loadPublished = loadPublished;
+
   function open(){
     document.body.classList.remove('locked');
-    if (window.__loadMeta) window.__loadMeta();
+    var done = function(){ if (window.__loadMeta) window.__loadMeta(); };
+    if (window.__loadPublished) window.__loadPublished().then(done, done); else done();
   }
   function showErr(t){ document.getElementById('oerr').textContent = t || ''; }
 
