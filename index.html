@@ -269,7 +269,7 @@ footer{margin-top:22px;color:var(--muted);font-size:.85rem;text-align:center}
   <div class="card">
     <h2>الصفحة دي محتاجة باسورد</h2>
     <p class="hint">الباسورد بيمنع أي حد يفتح اللينك — ده مش حماية قوية.</p>
-    <input id="opw" type="password" autocomplete="current-password" placeholder="الباسورد">
+    <input id="opw" type="password" autocomplete="new-password" placeholder="الباسورد">
     <p class="err" id="oerr"></p>
     <button class="btn primary" id="ogo" type="button">دخول</button>
   </div>
@@ -1573,7 +1573,7 @@ render();
 
   document.getElementById('ogo').addEventListener('click', function(){
     var btn = this;
-    var v = document.getElementById('opw').value || '';
+    var v = (document.getElementById('opw').value || '').trim();
     if (!v){ showErr('اكتب الباسورد.'); return; }
     showErr('');
     btn.disabled = true;
