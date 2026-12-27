@@ -131,6 +131,7 @@ ol.stops.dragging{user-select:none;-webkit-user-select:none}
 .planrow .btn{flex:0 0 auto}
 .geook{color:var(--accent);font-size:.82rem;font-weight:700;margin:6px 2px 0}
 .plansum{color:var(--ink);font-size:.9rem;font-weight:700;margin:16px 2px 6px}
+.roadnote{color:var(--muted);font-size:.76rem;margin:0 2px 4px}
 ol.stops{list-style:none;margin:8px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 ol.stops li+li{border-top:1px solid var(--line)}
 .stop{padding:11px 13px}
@@ -159,6 +160,9 @@ ol.stops li+li{border-top:1px solid var(--line)}
 .donesec ol.stops li .sn{text-decoration:line-through;color:var(--muted);font-weight:600}
 .donesec ol.stops li .sd{text-decoration:none}
 .planmiss{color:var(--muted);font-size:.85rem;margin:10px 2px 0}
+ul.plainlist{list-style:none;margin:8px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+ul.plainlist li{padding:11px 13px;font-size:.95rem;color:var(--muted)}
+ul.plainlist li+li{border-top:1px solid var(--line)}
 </style>
 </head>
 <body class="locked">
@@ -360,8 +364,8 @@ ol.stops li+li{border-top:1px solid var(--line)}
       <button class="btn primary" id="planGo" type="button">رتّب الخطة</button>
       <button class="btn" id="planNew" type="button">يوم جديد</button>
     </div>
+    <div class="reorderbar" id="reorderBar" hidden><span class="draghint">اضغط مطوّل على أي فرع وحرّكه لترتيب تاني.</span><button class="mini" id="planAuto" type="button">ترتيب تلقائي</button></div>
     <div id="planOut"></div>
-    <div class="reorderbar" id="reorderBar" hidden><span class="draghint">اضغط مطوّل على أي فرع وحرّكه لترتيب تاني.</span><button class="mini" id="planAuto" type="button" hidden>ترتيب تلقائي</button></div>
   </div>
 </div>
 <footer>اضغط على اسم الفرع لفتح موقعه في خرائط Google.</footer>
@@ -664,6 +668,43 @@ render();
     var roadKm = legKm(a, b);
     return roadKm / speedKmh(roadKm) * 60;
   }
+
+  /* ---- real road distances (OSRM, free) ---- */
+  var roadCache = {}, roadWait = {}, roadFail = {};
+  var ROAD_URL = 'https://router.project-osrm.org/table/v1/driving/';
+  function matKey(pts){
+    return pts.map(function(p){ return (Math.round(p.la * 100000) / 100000) + ',' + (Math.round(p.lo * 100000) / 100000); }).join(';');
+  }
+  function roadMat(pts){
+    var key = matKey(pts);
+    if (roadCache[key]) return roadCache[key];
+    try {
+      var raw = localStorage.getItem('ft_road_v1_' + key);
+      if (raw){ roadCache[key] = JSON.parse(raw); return roadCache[key]; }
+    } catch (e) {}
+    return null;
+  }
+  function ensureRoadMat(pts){
+    if (!window.fetch || pts.length < 2 || pts.length > 12) return;
+    var key = matKey(pts);
+    if (roadCache[key] || roadWait[key]) return;
+    if (roadFail[key] && (Date.now() - roadFail[key]) < 600000) return;
+    roadWait[key] = 1;
+    var coords = pts.map(function(p){ return p.lo + ',' + p.la; }).join(';');
+    var done = function(){ delete roadWait[key]; };
+    fetch(ROAD_URL + coords + '?annotations=distance')
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j || j.code !== 'Ok' || !j.distances) throw new Error('bad');
+        var km = j.distances.map(function(row){
+          return row.map(function(v){ return (v === null || v === undefined) ? null : v / 1000; });
+        });
+        roadCache[key] = km;
+        try { localStorage.setItem('ft_road_v1_' + key, JSON.stringify(km)); } catch (e) {}
+        done(); renderPlan();
+      })
+      .catch(function(){ roadFail[key] = Date.now(); done(); });
+  }
   function fmtKm(km){
     var r = Math.round(km * 10) / 10;
     return (r % 1 === 0 ? String(r) : r.toFixed(1)) + ' كم';
@@ -680,12 +721,22 @@ render();
       stops.push({ b: b, ch: closeFor(b.n), la: parseFloat(b.la), lo: parseFloat(b.lo) });
     }
     var n = stops.length;
-    if (!n) return { stops: [], missing: missing, nocoords: nocoords, feasible: true };
+    if (!n) return { stops: [], missing: missing, nocoords: nocoords, feasible: true, real: false };
     var pts = [start].concat(stops);
-    var D = [];
+    var mat = roadMat(pts);
+    if (!mat) ensureRoadMat(pts);
+    var D = [], KM = [];
     for (var i2 = 0; i2 <= n; i2++){
-      D.push([]);
-      for (var j2 = 0; j2 <= n; j2++) D[i2].push(i2 === j2 ? 0 : legMinutes(pts[i2], pts[j2]));
+      D.push([]); KM.push([]);
+      for (var j2 = 0; j2 <= n; j2++){
+        var kk = 0;
+        if (i2 !== j2){
+          var rk = (mat && mat[i2] && mat[i2][j2] !== null && mat[i2][j2] !== undefined) ? mat[i2][j2] : null;
+          kk = (rk !== null) ? rk : legKm(pts[i2], pts[j2]);
+        }
+        KM[i2].push(kk);
+        D[i2].push(i2 === j2 ? 0 : kk / speedKmh(kk) * 60);
+      }
     }
     if (manual && manual.length){
       var mi = [], seen = {};
@@ -697,13 +748,13 @@ render();
       for (var q3 = 0; q3 < stops.length; q3++) if (!seen[q3]) mi.push(q3);
       var outM = [], tM = startMin, curM = 0;
       for (var kM = 0; kM < mi.length; kM++){
-        var siM = mi[kM], stM = stops[siM], tmM = legMinutes(pts[curM], stM);
+        var siM = mi[kM], stM = stops[siM], tmM = D[curM][siM + 1];
         var arrM = tM + tmM;
         var lateM = (stM.ch && stM.ch.c !== null) ? (arrM + SERVICE - stM.ch.c) : -1;
-        outM.push({ b: stM.b, travel: tmM, arr: arrM, late: lateM > 0, km: legKm(pts[curM], stM), first: (kM === 0) });
+        outM.push({ b: stM.b, travel: tmM, arr: arrM, late: lateM > 0, km: KM[curM][siM + 1], first: (kM === 0) });
         tM = arrM + SERVICE; curM = siM + 1;
       }
-      return { stops: outM, missing: missing, nocoords: nocoords, feasible: true };
+      return { stops: outM, missing: missing, nocoords: nocoords, feasible: true, real: !!mat };
     }
     function dl(s){ return (s.ch && s.ch.c !== null) ? s.ch.c : Infinity; }
     function evalOrder(order){
@@ -789,10 +840,10 @@ render();
       var si = win.order[k4], st2 = stops[si], tm2 = D[cur3][si + 1];
       var arr = t + tm2;
       var lateMin = (st2.ch && st2.ch.c !== null) ? (arr + SERVICE - st2.ch.c) : -1;
-      out.push({ b: st2.b, travel: tm2, arr: arr, late: lateMin > 0, km: legKm(pts[cur3], st2), first: (k4 === 0) });
+      out.push({ b: st2.b, travel: tm2, arr: arr, late: lateMin > 0, km: KM[cur3][si + 1], first: (k4 === 0) });
       t = arr + SERVICE; cur3 = si + 1;
     }
-    return { stops: out, missing: missing, nocoords: nocoords, feasible: win.e.lateCount === 0 };
+    return { stops: out, missing: missing, nocoords: nocoords, feasible: win.e.lateCount === 0, real: !!mat };
   }
   function branchCount(n){
     if (n === 1) return 'فرع واحد';
@@ -835,7 +886,7 @@ render();
       var b = findBranch(state.start.name);
       if (b && b.la && b.lo) return { la: parseFloat(b.la), lo: parseFloat(b.lo), geo: false };
     }
-    return { la: 30.0444, lo: 31.2357, geo: false };
+    return null;
   }
 
   function renderChips(){
@@ -890,6 +941,7 @@ render();
   function addStop(b){
     for (var i = 0; i < state.items.length; i++) if (state.items[i].n === b.n) return;
     state.items.push({ n: b.n, la: b.la, lo: b.lo });
+    state.manual = null;
     saveState(); renderChips(); renderPlan();
   }
 
@@ -912,6 +964,7 @@ render();
     navigator.geolocation.getCurrentPosition(function(p){
       geo = { la: p.coords.latitude, lo: p.coords.longitude };
       state.start = { type: 'geo', la: geo.la, lo: geo.lo, name: '' };
+      state.manual = null;
       geoOk.hidden = false; startInput.value = '';
       saveState(); renderPlan();
     }, function(){ alert('مش قادر أحدد موقعك. اكتب اسم المخزن.'); }, { enableHighAccuracy: true, timeout: 15000 });
@@ -963,11 +1016,29 @@ render();
     for (var d = 0; d < state.done.length; d++){
       for (var k = 0; k < state.items.length; k++) if (state.items[k].n === state.done[d]) doneItems.push(state.items[k]);
     }
-    var r = planRoute(remaining.map(function(it){ return it.n; }), start, startMin, state.manual);
+    var r = (start ? planRoute(remaining.map(function(it){ return it.n; }), start, startMin, state.manual)
+                  : { stops: [], missing: [], nocoords: [] });
+    if (!start){
+      var pn = document.createElement('p'); pn.className = 'planmiss';
+      pn.textContent = (state.start && state.start.name)
+        ? 'مش لاقي نقطة البداية «' + state.start.name + '». اختار المخزن من القايمة أو اضغط «مكاني».'
+        : 'مفيش نقطة بداية. اضغط «مكاني» أو اكتب اسم المخزن، والترتيب بيتحسب من هناك.';
+      outEl.appendChild(pn);
+      var ulp = document.createElement('ul'); ulp.className = 'plainlist';
+      for (var up = 0; up < remaining.length; up++){
+        var lip = document.createElement('li'); lip.textContent = remaining[up].n; ulp.appendChild(lip);
+      }
+      outEl.appendChild(ulp);
+    }
     if (r.stops.length){
       var sum = document.createElement('p'); sum.className = 'plansum';
       sum.textContent = 'فاضل ' + branchCount(r.stops.length) + ' · تخلص ' + hhmm(r.stops[r.stops.length - 1].arr);
       outEl.appendChild(sum);
+      var note = document.createElement('p'); note.className = 'roadnote';
+      note.textContent = r.real
+        ? 'المسافات على الطرق الفعلية · الوقت تقديري حسب الزحمة.'
+        : 'المسافات تقديرية — مش قادر أوصل لخدمة الطرق دلوقتي.';
+      outEl.appendChild(note);
       var ol = document.createElement('ol'); ol.className = 'stops';
       for (var i2 = 0; i2 < r.stops.length; i2++){
         var s = r.stops[i2], li = document.createElement('li');
@@ -1105,6 +1176,11 @@ render();
     if (r.missing.length){
       var pm = document.createElement('p'); pm.className = 'planmiss';
       pm.textContent = 'مش لاقي: ' + r.missing.join('، '); outEl.appendChild(pm);
+    }
+    if (r.nocoords.length){
+      var pc = document.createElement('p'); pc.className = 'planmiss';
+      pc.textContent = 'مش عندي مكان على الخريطة لـ: ' + r.nocoords.join('، ') + ' — الفرع ده مش داخل في الترتيب.';
+      outEl.appendChild(pc);
     }
     if (doneItems.length){
       var sec = document.createElement('div'); sec.className = 'donesec';
@@ -1611,7 +1687,7 @@ render();
       var st = window.__plan ? window.__plan.get() : null;
       var has = !!(st && st.items && st.items.length > 1);
       if (bar) bar.hidden = !has;
-      if (autoBtn) autoBtn.hidden = !(st && st.manual && st.manual.length);
+      if (autoBtn) autoBtn.hidden = !has;
     }
     setInterval(showBar, 800);
     showBar();
